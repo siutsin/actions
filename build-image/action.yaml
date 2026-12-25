@@ -1,0 +1,19 @@
+name: Build image
+description: Build and scan an OCI archive for Linux on amd64 and arm64.
+
+inputs:
+  context:
+    description: Directory with the Dockerfile.
+    default: "."
+  upstream-ref:
+    description: Value for the UPSTREAM_REF build argument.
+  upstream-sha:
+    description: Value for the UPSTREAM_SHA build argument.
+
+outputs:
+  archive:
+    description: Path to the scanned OCI archive.
+
+runs:
+  using: node24
+  main: index.js
