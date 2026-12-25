@@ -32,5 +32,5 @@ runs:
         GITHUB_TOKEN: ${{ github.token }}
         INSTALL_ARGS: ${{ inputs.install_args }}
       run: |
-        read -ra args <<< "$INSTALL_ARGS"
+        read -ra args <<< "${INSTALL_ARGS//$'\n'/ }"
         mise install "${args[@]}"
