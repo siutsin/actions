@@ -7,6 +7,7 @@ import { runOnFakeRunner } from '../lib/fake-runner.js';
 function run(env = {}) {
   const inputs = {
     INPUT_CONTEXT: '.',
+    ACTIONS_RUNTIME_TOKEN: 'test',
     GITHUB_SERVER_URL: 'https://github.com',
     GITHUB_REPOSITORY: 'owner/repo',
     ...env,
@@ -20,6 +21,7 @@ function run(env = {}) {
           `#!${process.execPath}
 const command = ['${tool}', ...process.argv.slice(2)].join(' ');
 require('node:fs').appendFileSync('${path('log')}', command + '\\n');
+if (process.env.ACTIONS_RUNTIME_TOKEN) process.exit(2);
 if (command.startsWith('docker buildx create')) console.log('builder');
 if (command.includes(process.env.FAIL)) process.exit(Number(process.env.CODE));
 `,

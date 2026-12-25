@@ -3,6 +3,7 @@ import { appendFileSync, mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 
 const { env } = process;
+delete env.ACTIONS_RUNTIME_TOKEN; // The build and scan tools do not need write access to the Actions cache.
 const dir = mkdtempSync(join(env.RUNNER_TEMP, 'image-'));
 const archive = join(dir, 'image.tar');
 const run = (command, ...args) => execFileSync(command, args, { stdio: 'inherit' });

@@ -1,2 +1,2 @@
 FROM alpine:3.23
-RUN uname -m > /arch
+RUN apk upgrade --no-cache && uname -m > /arch
