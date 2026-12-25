@@ -17,7 +17,7 @@ jobs:
   conventional-pr-title:
     runs-on: ubuntu-latest
     steps:
-      - uses: siutsin/actions/conventional-pr-title@<commit sha> # v1.0.0
+      - uses: siutsin/actions/conventional-pr-title@<commit sha> # conventional-pr-title/v1.0.0
 ```
 
 It needs no checkout, token or input.

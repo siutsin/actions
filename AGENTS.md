@@ -15,7 +15,8 @@
 - Put code that several actions share in `lib/`. GitHub downloads the whole repository, so an action can import it.
 - Pass event data and inputs to scripts through `env`. Never put `${{ }}` inside `run`.
 - Document each action in its own `README.md`. In the root `README.md`, add only a row to the tables, in alphabetical order.
-- Release with a `vX.Y.Z` tag. One version covers all actions.
+- Each action has its own version. Release it with an annotated `<name>/vX.Y.Z` tag, for example `setup-mise/v1.0.0`. Do not create a plain `vX.Y.Z` tag or a moving tag such as `v1`.
+- A change in `lib/` needs a new version of each action that uses it.
 
 ## Workflows
 

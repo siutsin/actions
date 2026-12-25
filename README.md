@@ -9,6 +9,24 @@ Reusable GitHub Actions.
 | [`setup-mise`](setup-mise)                       | Installs mise and the tools of the repository              |
 | [`zizmor-scan`](zizmor-scan)                     | Scans workflows and actions for security problems          |
 
+## Versions
+
+Each action has its own version and tags, for example `setup-mise/v1.0.0`. Pin the commit of the tag, and put the tag in a comment:
+
+```yaml
+- uses: siutsin/actions/setup-mise@<commit sha> # setup-mise/v1.0.0
+```
+
+[Renovate](https://docs.renovatebot.com) cannot read these tags as versions by default. To get updates, add this rule to the `packageRules` in its configuration. One rule covers all actions:
+
+```json
+{
+  "description": "Each action has its own tags, such as setup-mise/v1.0.0.",
+  "matchPackageNames": ["siutsin/actions"],
+  "versioning": "regex:^(?<compatibility>.+)/v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
+}
+```
+
 ## Third-party actions
 
 This action is not from GitHub. The goal is to keep this list short.

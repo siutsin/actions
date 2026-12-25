@@ -21,7 +21,7 @@ jobs:
       contents: read
       security-events: write
     steps:
-      - uses: siutsin/actions/zizmor-scan@<commit sha> # v1.0.0
+      - uses: siutsin/actions/zizmor-scan@<commit sha> # zizmor-scan/v1.0.0
 ```
 
 A public repository gets the findings in code scanning, as the check `zizmor`. A private one has no code scanning on a personal account, so the job fails on a high severity finding instead.
