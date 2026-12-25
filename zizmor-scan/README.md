@@ -28,6 +28,6 @@ A public repository gets the findings in code scanning, as the check `zizmor`. A
 
 ## Configuration
 
-The scan uses [`zizmor.yaml`](zizmor.yaml) and ignores a zizmor configuration in the calling repository. zizmor reports 64-character commit ids as unpinned, so this file accepts any ref for `siutsin/actions/*`. All other actions still need a commit id.
+zizmor reports 64-character commit ids as unpinned. If the calling repository has no zizmor configuration, the scan uses [`zizmor.yaml`](zizmor.yaml), which accepts any ref for `siutsin/actions/*`. All other actions still need a commit id.
 
-If the calling repository also runs zizmor outside this action, add the same rule to its `.github/zizmor.yml`.
+If the calling repository has its own configuration, or runs zizmor outside this action, add the same rule to its `.github/zizmor.yml`.
