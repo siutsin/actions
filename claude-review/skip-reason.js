@@ -1,12 +1,12 @@
 const ROLES = ['OWNER', 'MEMBER', 'COLLABORATOR'];
 
-// GitHub passes inputs only as text, so a list has one item per line. Commas also work.
+// GitHub passes inputs only as text, so a list is separated by commas. New lines also work.
 const parseList = (text) => text.split(/[\s,]+/).filter(Boolean);
 
 export function parseRoles(text) {
   const roles = parseList(text);
   if (!roles.length || !roles.every((role) => ROLES.includes(role))) {
-    throw new Error(`allowed_roles must list ${ROLES.join(', ')}, one per line, but it is ${JSON.stringify(text)}`);
+    throw new Error(`allowed_roles must be a comma-separated list of ${ROLES.join(', ')}, but it is ${JSON.stringify(text)}`);
   }
   return roles;
 }

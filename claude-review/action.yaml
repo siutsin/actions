@@ -6,10 +6,10 @@ inputs:
     description: Claude Code OAuth token.
     required: true
   allowed_roles:
-    description: Whose PRs and @claude comments Claude accepts. List OWNER, MEMBER or COLLABORATOR, one per line.
+    description: Whose PRs and @claude comments Claude accepts. A comma-separated list of OWNER, MEMBER and COLLABORATOR.
     default: OWNER
   allowed_bots:
-    description: Bots that Claude accepts, such as renovate, one per line. All other bots are skipped.
+    description: A comma-separated list of bots that Claude accepts, such as renovate. All other bots are skipped.
     default: ""
   instructions:
     description: Extra review instructions for the calling repository.

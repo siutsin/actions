@@ -50,23 +50,20 @@ For PR reviews only, remove the other events.
 
 ## Inputs
 
-| Input                     | Default  | Description                                                                                        |
-|---------------------------|----------|----------------------------------------------------------------------------------------------------|
-| `claude_code_oauth_token` | Required | Claude Code OAuth token                                                                            |
-| `allowed_roles`           | `OWNER`  | Whose PRs and `@claude` comments Claude accepts: `OWNER`, `MEMBER` or `COLLABORATOR`, one per line |
-| `allowed_bots`            | None     | Bots that Claude accepts, such as `renovate`, one per line                                         |
-| `instructions`            | None     | Extra review instructions for this repository                                                      |
+| Input                     | Default  | Description                                                                                                     |
+|---------------------------|----------|-----------------------------------------------------------------------------------------------------------------|
+| `claude_code_oauth_token` | Required | Claude Code OAuth token                                                                                         |
+| `allowed_roles`           | `OWNER`  | Whose PRs and `@claude` comments Claude accepts: a comma-separated list of `OWNER`, `MEMBER` and `COLLABORATOR` |
+| `allowed_bots`            | None     | Comma-separated list of bots that Claude accepts, such as `renovate`                                            |
+| `instructions`            | None     | Extra review instructions for this repository                                                                   |
 
 In a repository of an organisation, nobody has the role `OWNER`. Use `MEMBER` there.
 
 ```yaml
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          allowed_roles: |
-            OWNER
-            COLLABORATOR
-          allowed_bots: |
-            renovate
+          allowed_roles: OWNER, COLLABORATOR
+          allowed_bots: renovate
           instructions: |
             - Check Kubernetes YAML and RBAC.
             - Skip generated CRD YAML.

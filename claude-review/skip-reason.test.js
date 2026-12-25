@@ -64,11 +64,11 @@ test('roles are split', () => {
   assert.deepEqual(parseRoles('OWNER, MEMBER'), ['OWNER', 'MEMBER']);
 });
 for (const text of ['', '\n', 'owner', 'CONTRIBUTOR', 'OWNER\nNONE']) {
-  test(`roles reject ${JSON.stringify(text)}`, () => assert.throws(() => parseRoles(text), /allowed_roles must list/));
+  test(`roles reject ${JSON.stringify(text)}`, () => assert.throws(() => parseRoles(text), /allowed_roles must be/));
 }
 
 test('bots are split, without case and suffix', () => {
-  assert.deepEqual(parseBots('Renovate[bot]\notarubot\n'), ['renovate', 'otarubot']);
+  assert.deepEqual(parseBots('Renovate[bot], otarubot'), ['renovate', 'otarubot']);
   assert.deepEqual(parseBots(''), []);
 });
 
@@ -115,7 +115,7 @@ test('index reads the allowed roles', () => {
 test('index reads the allowed bots', () => {
   const event = { ...pr(), sender: bot };
   assert.equal(runIndex('README.md', {}, event).output, 'should-run=false\nallowed-bots=\n');
-  assert.equal(runIndex('README.md', { ALLOWED_BOTS: 'renovate[bot]\notarubot\n' }, event).output, 'should-run=true\nallowed-bots=renovate,otarubot\n');
+  assert.equal(runIndex('README.md', { ALLOWED_BOTS: 'renovate[bot], otarubot' }, event).output, 'should-run=true\nallowed-bots=renovate,otarubot\n');
 });
 test('index fails if the file list fails', () => {
   const { status, output } = runIndex('');
