@@ -24,3 +24,9 @@ jobs:
 
       - name: Run tests
         run: make test
+
+      - name: Build and scan both platforms
+        if: github.event_name == 'pull_request'
+        uses: $/build-image
+        with:
+          context: build-image/fixture

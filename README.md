@@ -4,6 +4,7 @@ Reusable GitHub Actions.
 
 | Action                                           | Description                                                |
 |--------------------------------------------------|------------------------------------------------------------|
+| [`build-image`](build-image)                     | Builds and scans an OCI archive for amd64 and arm64        |
 | [`claude-review`](claude-review)                 | Reviews PRs with Claude and answers `@claude`              |
 | [`conventional-pr-title`](conventional-pr-title) | Fails if the PR title does not follow Conventional Commits |
 | [`setup-mise`](setup-mise)                       | Installs mise and the tools of the repository              |
