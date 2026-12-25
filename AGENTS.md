@@ -2,12 +2,12 @@
 
 ## Scope
 
-- This repository holds reusable GitHub Actions and workflows. Other repositories run them, so keep changes backward compatible.
+- This repository holds reusable GitHub Actions. Other repositories run them, so keep changes backward compatible.
 - Do not revert unrelated local changes.
 
 ## Actions
 
-- Each action lives in `<name>/` with an `action.yaml`. Put logic in a script with a `test.sh` next to it.
+- Each action lives in `<name>/` with an `action.yaml`. Put branching logic in a script with a `test.sh` next to it.
 - Pass event data and inputs to scripts through `env`. Never put `${{ }}` inside `run`.
 - Prefer shell to a new dependency.
 - Document each action in its own `README.md`. In the root `README.md`, add only a row to the table, in alphabetical order.
@@ -15,7 +15,7 @@
 
 ## Workflows
 
-- Every workflow must also run from other repositories through `workflow_call`. Document it in `.github/workflows/README.md`.
+- A workflow here only calls an action from this repository, with `uses: $/<name>`. Put the logic in the action, so that other repositories can use it.
 - Do not assume the name of the default branch. Triggers cannot read it, so use `branches: [main, master]` for `push` and no branch filter for `pull_request`.
 
 ## Commits

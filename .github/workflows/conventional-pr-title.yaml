@@ -1,7 +1,6 @@
 name: Conventional PR Title
 
 on:
-  workflow_call:
   pull_request:
     types: [opened, edited, synchronize, reopened]
 

@@ -1,16 +1,15 @@
 # actions
 
-Reusable GitHub Actions and workflows.
+Reusable GitHub Actions.
 
-| Name                                                        | Type     | Description                                                |
-|-------------------------------------------------------------|----------|------------------------------------------------------------|
-| [`claude.yaml`](.github/workflows/README.md)                | Workflow | Reviews PRs with Claude and answers `@claude`              |
-| [`conventional-pr-title`](conventional-pr-title)            | Action   | Fails if the PR title does not follow Conventional Commits |
-| [`conventional-pr-title.yaml`](.github/workflows/README.md) | Workflow | Runs the `conventional-pr-title` action                    |
-| [`test.yaml`](.github/workflows/README.md)                  | Workflow | Installs the mise tools and runs `make test`               |
-| [`zizmor.yaml`](.github/workflows/README.md)                | Workflow | Scans workflows for security problems                      |
+| Action                                           | Description                                                |
+|--------------------------------------------------|------------------------------------------------------------|
+| [`claude-review`](claude-review)                 | Reviews PRs with Claude and answers `@claude`              |
+| [`conventional-pr-title`](conventional-pr-title) | Fails if the PR title does not follow Conventional Commits |
+| [`make-test`](make-test)                         | Installs the mise tools and runs `make test`               |
+| [`zizmor-scan`](zizmor-scan)                     | Scans workflows and actions for security problems          |
 
-Follow a link for usage. Pin to the full commit SHA of a release, so that Renovate can update it.
+Each action has its own README. Pin an action to the full commit SHA of a release, so that Renovate can update it.
 
 ## Development
 
