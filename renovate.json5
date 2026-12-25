@@ -14,6 +14,11 @@
       "description": "Vulnerability fixes ship at once. The age wait stays for all other updates.",
       "matchJsonata": ["$exists(vulnerabilityFixVersion) or $exists(isVulnerabilityAlert)"],
       "minimumReleaseAge": null
+    },
+    {
+      "description": "Biome tags look like @biomejs/biome@2.6.12, which Renovate cannot read by default.",
+      "matchDepNames": ["aqua:biomejs/biome"],
+      "extractVersion": "^@biomejs/biome@(?<version>.+)$"
     }
   ]
 }
