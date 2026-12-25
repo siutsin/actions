@@ -3,11 +3,8 @@ name: GitHub Actions Security Analysis
 on:
   workflow_call:
   push:
-    branches:
-      - master
+    branches: [main, master]
   pull_request:
-    branches:
-      - "**"
 
 permissions: {}
 

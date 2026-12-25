@@ -3,13 +3,9 @@ name: Test
 on:
   workflow_call:
   push:
-    branches:
-      - master
-  # No path filter: test is meant to be a required check, so it must
-  # report on every pull request.
+    branches: [main, master]
+  # No filter: test is a required check, so it must report on every PR.
   pull_request:
-    branches:
-      - master
 
 permissions: {}
 
