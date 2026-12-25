@@ -1,0 +1,19 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  // No automerge: every dependency here is a CI action or tool.
+  "extends": [
+    "config:best-practices",
+    ":semanticCommits"
+  ],
+  "minimumReleaseAge": "3 days",
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": { "enabled": true },
+  "rebaseWhen": "behind-base-branch",
+  "packageRules": [
+    {
+      "description": "Vulnerability fixes ship at once. The age wait stays for all other updates.",
+      "matchJsonata": ["$exists(vulnerabilityFixVersion) or $exists(isVulnerabilityAlert)"],
+      "minimumReleaseAge": null
+    }
+  ]
+}
