@@ -66,14 +66,17 @@ jobs:
 
 ## Inputs
 
-| Name        | Default                            | Purpose                                                                                        |
-|-------------|------------------------------------|------------------------------------------------------------------------------------------------|
-| `archive`   | Required                           | Path to the downloaded OCI archive                                                             |
-| `image`     | `ghcr.io/${{ github.repository }}` | Lowercase GHCR path without a tag                                                              |
-| `version`   | Required                           | Exact tag to set last                                                                          |
-| `overwrite` | `false`                            | Set to `true` only for an intentional rebuild                                                  |
-| `build_tag` | Omitted                            | Use `version-run-attempt` with an optional seven-digit hex suffix, e.g. `v1.2.3-123-1-abcdef0` |
+| Name             | Default                            | Purpose                                                                                        |
+|------------------|------------------------------------|------------------------------------------------------------------------------------------------|
+| `archive`        | Required                           | Path to the downloaded OCI archive                                                             |
+| `image`          | `ghcr.io/${{ github.repository }}` | Lowercase GHCR path without a tag                                                              |
+| `version`        | Required                           | Exact tag to set last                                                                          |
+| `overwrite`      | `false`                            | Set to `true` only for an intentional rebuild                                                  |
+| `latest_for_sha` | `false`                            | Update `latest` for a pinned upstream commit                                                   |
+| `build_tag`      | Omitted                            | Use `version-run-attempt` with an optional seven-digit hex suffix, e.g. `v1.2.3-123-1-abcdef0` |
 
 The action refuses an existing version unless you enable `overwrite`. A registry error stops the publish. The action applies `build_tag` first and `version` last so you can retry an interrupted release.
 
-Use one version prefix per image. The action updates `latest` only for the highest stable `X.Y.Z` in that series. It treats `v1.2.3` and `1.2.3` as the same version and compares `jung2bot-v1.2.3` with other `jung2bot-` versions. Prereleases and commit IDs leave `latest` unchanged.
+Use one version prefix per image. The action updates `latest` only for the highest stable `X.Y.Z` in that series. It treats `v1.2.3` and `1.2.3` as the same version and compares `jung2bot-v1.2.3` with other `jung2bot-` versions. Prereleases leave `latest` unchanged.
+
+By default, commit IDs also leave `latest` unchanged. If the default branch pins an upstream commit, set `latest_for_sha: true` and pass the full 40-character lowercase commit ID as `version`. Read the pin from the run commit. Serialise publishes per image as in the example. Before tagging, the action uses `gh` to compare the run commit with the current default branch tip. If the lookup fails or the branch moved, the action stops before setting any tags. Start a fresh run at the new tip. Rebuilds of an existing version still require `overwrite: true`.

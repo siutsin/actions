@@ -42,3 +42,49 @@ else require('node:fs').appendFileSync('${path('log')}', process.argv.slice(2).j
     );
   });
 }
+
+for (const [tip, success] of [
+  ['current', true],
+  ['stale', false],
+  ['', false],
+]) {
+  test(`only promotes a pinned SHA at the default branch tip: ${tip || 'empty response'}`, () => {
+    const { status, log } = runOnFakeRunner(join(import.meta.dirname, 'tag.js'), {
+      env: {
+        IMAGE: image,
+        VERSION: sha,
+        DIGEST: 'sha256:abc',
+        LATEST_FOR_SHA: 'true',
+        BUILD_TAG: `${sha}-123-1`,
+        DEFAULT_BRANCH: 'trunk',
+        GITHUB_REPOSITORY: 'owner/images',
+        GITHUB_SHA: 'current',
+        GH_TOKEN: 'fixture',
+      },
+      setup(path) {
+        writeFileSync(
+          path('bin/gh'),
+          `#!${process.execPath}
+require('node:fs').appendFileSync('${path('log')}',process.argv.slice(2).join(' ') + '\\n');
+if (process.env.GH_TOKEN !== 'fixture') process.exit(1);
+console.log('${tip}');
+`,
+          { mode: 0o755 },
+        );
+        writeFileSync(
+          path('bin/skopeo'),
+          `#!${process.execPath}
+if (process.env.GH_TOKEN) process.exit(1);
+require('node:fs').appendFileSync('${path('log')}',process.argv.at(-1) + '\\n');
+`,
+          { mode: 0o755 },
+        );
+      },
+    });
+    assert.equal(status, success ? 0 : 1);
+    assert.deepEqual(log, [
+      'api repos/owner/images/git/ref/heads/trunk --jq .object.sha',
+      ...(success ? [`${sha}-123-1`, 'latest', sha].map((name) => `docker://${image}:${name}`) : []),
+    ]);
+  });
+}

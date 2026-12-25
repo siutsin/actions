@@ -14,6 +14,9 @@ inputs:
   overwrite:
     description: Allow a rebuild to replace the version.
     default: "false"
+  latest_for_sha:
+    description: Promote a pinned upstream commit only from the current default branch tip.
+    default: "false"
   build_tag:
     description: Additional tag unique to this build.
 
@@ -49,5 +52,8 @@ runs:
         IMAGE: ${{ steps.push.outputs.image }}
         VERSION: ${{ inputs.version }}
         BUILD_TAG: ${{ inputs.build_tag }}
+        LATEST_FOR_SHA: ${{ inputs.latest_for_sha }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        GH_TOKEN: ${{ github.token }}
         DIGEST: ${{ steps.push.outputs.digest }}
       run: node "$GITHUB_ACTION_PATH/tag.js"
