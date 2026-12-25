@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
-import { shouldRun } from './should-run.mjs';
+import { shouldRun } from './should-run.js';
 
 const { env } = process;
 const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));

@@ -3,4 +3,4 @@ description: Fail if the pull request title does not follow Conventional Commits
 
 runs:
   using: node24
-  main: index.mjs
+  main: index.js

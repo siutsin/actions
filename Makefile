@@ -16,7 +16,7 @@ lint-zizmor: ## Run zizmor audit on workflows and actions
 .PHONY: test-actions
 test-actions: ## Run the tests of the actions
 	@echo "Testing actions..."
-	@node --test "*/*.test.mjs"
+	@node --test "*/*.test.js"
 
 .PHONY: test
 test: lint-markdown lint-yaml lint-zizmor test-actions

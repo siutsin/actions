@@ -1,4 +1,5 @@
-const ownerMentionsClaude = (item, text) => item.author_association === 'OWNER' && /@claude/i.test(text);
+const ownerMentionsClaude = ({ author_association, title, body }) =>
+  author_association === 'OWNER' && /@claude/i.test(`${title} ${body}`);
 
 // True for a PR by the repository owner, or for @claude written by the owner.
 // changedFiles is a function, because only a PR needs that request.
@@ -15,11 +16,11 @@ export function shouldRun({ eventName, event, actor, owner, repository, workflow
       );
     }
     case 'pull_request_review_comment':
-      return ownerMentionsClaude(event.comment, event.comment.body);
+      return ownerMentionsClaude(event.comment);
     case 'pull_request_review':
-      return ownerMentionsClaude(event.review, event.review.body);
+      return ownerMentionsClaude(event.review);
     case 'issues':
-      return ownerMentionsClaude(event.issue, `${event.issue.title} ${event.issue.body}`);
+      return ownerMentionsClaude(event.issue);
     default:
       return false;
   }

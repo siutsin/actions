@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { isConventional } from './title.mjs';
+import { isConventional } from './title.js';
 
 const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
 
