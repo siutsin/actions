@@ -12,10 +12,9 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Renovate does not read the zizmor version in the action by default.",
-      "managerFilePatterns": ["/^zizmor-scan/action\\.yaml$/"],
-      "matchStrings": ["ZIZMOR_VERSION: (?<currentValue>\\S+)"],
-      "depNameTemplate": "zizmorcore/zizmor",
+      "description": "Update a version in an action that has a comment such as `# renovate: jdx/mise` above it.",
+      "managerFilePatterns": ["/^[^/]+/action\\.yaml$/"],
+      "matchStrings": ["# renovate: (?<depName>\\S+)\\s+\\w+_VERSION: (?<currentValue>\\S+)"],
       "datasourceTemplate": "github-releases",
       "extractVersionTemplate": "^v(?<version>.+)$"
     }

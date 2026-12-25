@@ -1,0 +1,36 @@
+name: Setup mise
+description: Install mise and the tools of the calling repository.
+
+inputs:
+  install_args:
+    description: Arguments for `mise install`, such as tool names or --locked. The default installs all tools.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Install mise
+      shell: bash
+      working-directory: ${{ runner.temp }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        # renovate: jdx/mise
+        MISE_VERSION: 2026.12.18
+      # The two paths are fixed and hold no outside input, so adding them to PATH is safe.
+      run: | # zizmor: ignore[github-env]
+        file="mise-v$MISE_VERSION-linux-${RUNNER_ARCH,,}"
+        gh release download "v$MISE_VERSION" --repo jdx/mise --pattern "$file" --clobber
+        gh attestation verify "$file" --repo jdx/mise --source-ref "refs/tags/v$MISE_VERSION"
+        install -D "$file" "$HOME/.local/bin/mise"
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        echo "$HOME/.local/share/mise/shims" >> "$GITHUB_PATH"
+
+    - name: Install tools
+      shell: bash
+      env:
+        # Without a token, GitHub limits the number of downloads.
+        GITHUB_TOKEN: ${{ github.token }}
+        INSTALL_ARGS: ${{ inputs.install_args }}
+      run: |
+        read -ra args <<< "${INSTALL_ARGS//$'\n'/ }"
+        mise install "${args[@]}"

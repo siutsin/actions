@@ -19,6 +19,7 @@ runs:
       working-directory: ${{ runner.temp }}
       env:
         GH_TOKEN: ${{ github.token }}
+        # renovate: zizmorcore/zizmor
         ZIZMOR_VERSION: 1.33.1
       run: |
         file="zizmor-$(uname -m)-unknown-linux-gnu.tar.gz"
