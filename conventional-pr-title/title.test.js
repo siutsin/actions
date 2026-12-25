@@ -26,12 +26,17 @@ for (const [title, want] of Object.entries(cases)) {
   test(`"${title}" is ${want ? 'accepted' : 'rejected'}`, () => assert.equal(isConventional(title), want));
 }
 
-for (const [title, status] of [['feat: add x', 0], ['Add x', 1]]) {
-  test(`index exits with ${status} for "${title}"`, () => {
+const events = [
+  ['a good title', { pull_request: { title: 'feat: add x' } }, 0],
+  ['a bad title', { pull_request: { title: 'Add x' } }, 1],
+  ['an event without a PR', {}, 1],
+];
+for (const [name, event, status] of events) {
+  test(`index exits with ${status} for ${name}`, () => {
     const dir = mkdtempSync(join(tmpdir(), 'pr-title-'));
     try {
       const file = join(dir, 'event.json');
-      writeFileSync(file, JSON.stringify({ pull_request: { title } }));
+      writeFileSync(file, JSON.stringify(event));
       const run = spawnSync(process.execPath, [join(import.meta.dirname, 'index.js')], {
         env: { GITHUB_EVENT_PATH: file },
       });

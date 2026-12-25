@@ -11,7 +11,14 @@ const user = { type: 'User', login: 'me' };
 const bot = { type: 'Bot', login: 'renovate[bot]' };
 const pr = (fields) => ({
   sender: user,
-  pull_request: { url: 'u', user, author_association: 'OWNER', draft: false, head: { repo: { full_name: 'me/repo' } }, ...fields },
+  pull_request: {
+    url: 'u',
+    user,
+    author_association: 'OWNER',
+    draft: false,
+    head: { repo: { full_name: 'me/repo' } },
+    ...fields,
+  },
 });
 const by = (author_association, body, title) => ({ user, author_association, body, title });
 
@@ -19,22 +26,56 @@ const by = (author_association, body, title) => ({ user, author_association, bod
 const cases = [
   ['owner PR', null, 'pull_request', pr()],
   ['collaborator PR by default', /not allowed/, 'pull_request', pr({ author_association: 'COLLABORATOR' })],
-  ['collaborator PR if allowed', null, 'pull_request', pr({ author_association: 'COLLABORATOR' }), { roles: ['OWNER', 'COLLABORATOR'] }],
-  ['contributor PR', /not allowed/, 'pull_request', pr({ author_association: 'CONTRIBUTOR' }), { roles: ['OWNER', 'MEMBER', 'COLLABORATOR'] }],
+  [
+    'collaborator PR if allowed',
+    null,
+    'pull_request',
+    pr({ author_association: 'COLLABORATOR' }),
+    { roles: ['OWNER', 'COLLABORATOR'] },
+  ],
+  [
+    'contributor PR',
+    /not allowed/,
+    'pull_request',
+    pr({ author_association: 'CONTRIBUTOR' }),
+    { roles: ['OWNER', 'MEMBER', 'COLLABORATOR'] },
+  ],
   ['bot push to an owner PR', /the bot renovate\[bot\]/, 'pull_request', { ...pr(), sender: bot }],
   ['allowed bot push to an owner PR', null, 'pull_request', { ...pr(), sender: bot }, { bots: ['renovate'] }],
-  ['PR by an allowed bot', null, 'pull_request', { ...pr({ user: bot, author_association: 'CONTRIBUTOR' }), sender: bot }, { bots: ['renovate'] }],
+  [
+    'PR by an allowed bot',
+    null,
+    'pull_request',
+    { ...pr({ user: bot, author_association: 'CONTRIBUTOR' }), sender: bot },
+    { bots: ['renovate'] },
+  ],
   ['owner push to a bot PR', /not allowed/, 'pull_request', pr({ user: bot, author_association: 'CONTRIBUTOR' })],
-  ['user with the name of an allowed bot', /not allowed/, 'pull_request', pr({ user: { type: 'User', login: 'renovate' }, author_association: 'NONE' }), { bots: ['renovate'] }],
+  [
+    'user with the name of an allowed bot',
+    /not allowed/,
+    'pull_request',
+    pr({ user: { type: 'User', login: 'renovate' }, author_association: 'NONE' }),
+    { bots: ['renovate'] },
+  ],
   ['fork', /fork/, 'pull_request', pr({ head: { repo: { full_name: 'me/fork' } } })],
   ['deleted fork', /fork/, 'pull_request', pr({ head: { repo: null } })],
   ['draft', /draft/, 'pull_request', pr({ draft: true })],
   ['changed calling workflow', /changes \.github/, 'pull_request', pr(), { files: ['README.md', workflowPath] }],
   ['similar file name', null, 'pull_request', pr(), { files: [`${workflowPath}.bak`] }],
   ['owner comment', null, 'pull_request_review_comment', { sender: user, comment: by('OWNER', '@Claude why?') }],
-  ['comment without mention', /mention/, 'pull_request_review_comment', { sender: user, comment: by('OWNER', 'claude, why?') }],
+  [
+    'comment without mention',
+    /mention/,
+    'pull_request_review_comment',
+    { sender: user, comment: by('OWNER', 'claude, why?') },
+  ],
   ['comment by other', /not allowed/, 'pull_request_review_comment', { sender: user, comment: by('NONE', '@claude') }],
-  ['comment by a bot', /the bot renovate\[bot\]/, 'pull_request_review_comment', { sender: bot, comment: by('OWNER', '@claude') }],
+  [
+    'comment by a bot',
+    /the bot renovate\[bot\]/,
+    'pull_request_review_comment',
+    { sender: bot, comment: by('OWNER', '@claude') },
+  ],
   ['owner review', null, 'pull_request_review', { sender: user, review: by('OWNER', '@claude') }],
   ['review without text', /mention/, 'pull_request_review', { sender: user, review: by('OWNER', null) }],
   ['issue title', null, 'issues', { sender: user, issue: by('OWNER', null, '@claude') }],
@@ -115,7 +156,10 @@ test('index reads the allowed roles', () => {
 test('index reads the allowed bots', () => {
   const event = { ...pr(), sender: bot };
   assert.equal(runIndex('README.md', {}, event).output, 'should-run=false\nallowed-bots=\n');
-  assert.equal(runIndex('README.md', { ALLOWED_BOTS: 'renovate[bot], otarubot' }, event).output, 'should-run=true\nallowed-bots=renovate,otarubot\n');
+  assert.equal(
+    runIndex('README.md', { ALLOWED_BOTS: 'renovate[bot], otarubot' }, event).output,
+    'should-run=true\nallowed-bots=renovate,otarubot\n',
+  );
 });
 test('index fails if the file list fails', () => {
   const { status, output } = runIndex('');

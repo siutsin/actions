@@ -1,0 +1,13 @@
+{
+  "files": { "includes": ["**/*.js", "**/*.json"] },
+  "formatter": { "useEditorconfig": true, "lineWidth": 120 },
+  "javascript": { "formatter": { "quoteStyle": "single" } },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "correctness": { "noUndeclaredVariables": "error" },
+      "nursery": { "noFloatingPromises": "error" },
+      "suspicious": { "noEmptyBlockStatements": "error", "useAwait": "error" }
+    }
+  }
+}
