@@ -13,10 +13,10 @@ const downloads = [
 ];
 
 // The fake mise logs its arguments and then runs the shell code in `end`.
-const run = ({ installArgs = '', end = 'exit 0', verified, prepare } = {}) =>
+const run = ({ installArgs = '', end = 'exit 0', verified, prepare, env } = {}) =>
   runOnFakeRunner(script, {
     verified,
-    env: { INPUT_INSTALL_ARGS: installArgs, INPUT_GITHUB_TOKEN: 'token' },
+    env: { INPUT_INSTALL_ARGS: installArgs, INPUT_GITHUB_TOKEN: 'token', ...env },
     setup: (path) => {
       writeFileSync(path('release'), `#!/bin/sh\necho "mise $*" >> '${path('log')}'\n${end}\n`);
       prepare?.(path);
@@ -45,6 +45,17 @@ test('lets install hooks use mise, the shims and the token', () => {
   assert.match(path, /^\/home\/\.local\/share\/mise\/shims:\/home\/\.local\/bin:/);
   assert.equal(mise, '/home/.local/bin/mise');
   assert.equal(token, 'token');
+});
+
+test('uses the token for the download, and leaves GH_TOKEN of the job to install hooks', () => {
+  for (const [env, want] of [
+    [{}, ''],
+    [{ GH_TOKEN: 'own' }, 'own'],
+  ]) {
+    const { read } = run({ env, end: 'echo "$GH_TOKEN" > "$HOME/hook-token"' });
+    assert.equal(read('gh-token'), 'token\n');
+    assert.equal(read('home/hook-token'), `${want}\n`);
+  }
 });
 
 test('replaces a symlink and not its target', () => {

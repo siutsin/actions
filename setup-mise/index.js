@@ -11,11 +11,11 @@ const bin = join(env.HOME, '.local/bin');
 const shims = join(env.HOME, '.local/share/mise/shims');
 const mise = join(bin, 'mise');
 
-// gh reads GH_TOKEN, and mise reads GITHUB_TOKEN.
-env.GH_TOKEN = env.INPUT_GITHUB_TOKEN;
+// mise reads GITHUB_TOKEN. Only the download gets GH_TOKEN, so that install hooks keep the one of the job.
 env.GITHUB_TOKEN = env.INPUT_GITHUB_TOKEN;
+const downloadEnv = { ...env, GH_TOKEN: env.INPUT_GITHUB_TOKEN };
 
-const file = downloadRelease('jdx/mise', MISE_VERSION, `mise-v${MISE_VERSION}-linux-${process.arch}`);
+const file = downloadRelease('jdx/mise', MISE_VERSION, `mise-v${MISE_VERSION}-linux-${process.arch}`, downloadEnv);
 mkdirSync(bin, { recursive: true });
 rmSync(mise, { force: true }); // A copy would write through a symlink.
 copyFileSync(file, mise);
