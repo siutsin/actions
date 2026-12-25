@@ -1,0 +1,34 @@
+# AGENTS instructions
+
+## Scope
+
+- This repository holds reusable GitHub Actions. Other repositories run them, so keep changes backward compatible.
+- Do not revert unrelated local changes.
+
+## Actions
+
+- Each action lives in `<name>/` with an `action.yaml`. Put logic in a script with a `test.sh` next to it.
+- Pass event data and inputs to scripts through `env`. Never put `${{ }}` inside `run`.
+- Prefer shell to a new dependency.
+- Add each action to the table in `README.md`.
+- Release with a `vX.Y.Z` tag. One version covers all actions.
+
+## Commits
+
+- Follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) for every commit and PR title, for example `ci: add test workflow`. The `pr-title` check fails a PR title that does not.
+- Do not add an agent as co-author.
+
+## Commands
+
+- Install the tools: `mise install`
+- Validate: `make test`
+
+Run `make test` after changes. If local tooling needs a path override, state that in the final response.
+
+## Quality
+
+- Any lint ignore or suppression must include an inline explanation for why it is necessary.
+
+## Privacy
+
+- This repository is public. Never put personal details or secrets in files, commits, PRs or logs.
