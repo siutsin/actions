@@ -9,31 +9,14 @@ runs:
       with:
         persist-credentials: false
 
-    - name: Add the default configuration
-      if: hashFiles('zizmor.yml', 'zizmor.yaml', '.github/zizmor.yml', '.github/zizmor.yaml') == ''
+    - name: Scan
       shell: bash
-      run: cp "$GITHUB_ACTION_PATH/zizmor.yaml" .github/zizmor.yaml
-
-    - name: Install zizmor
-      shell: bash
-      working-directory: ${{ runner.temp }}
       env:
         GH_TOKEN: ${{ github.token }}
+        PRIVATE: ${{ github.event.repository.private }}
         # renovate: zizmorcore/zizmor
         ZIZMOR_VERSION: 1.33.1
-      run: |
-        file="zizmor-$(uname -m)-unknown-linux-gnu.tar.gz"
-        gh release download "v$ZIZMOR_VERSION" --repo zizmorcore/zizmor --pattern "$file" --clobber
-        gh attestation verify "$file" --repo zizmorcore/zizmor --source-ref "refs/tags/v$ZIZMOR_VERSION"
-        tar -xzf "$file" zizmor
-
-    - name: Scan
-      if: ${{ !github.event.repository.private }}
-      shell: bash
-      env:
-        GH_TOKEN: ${{ github.token }}
-      run: |
-        "$RUNNER_TEMP/zizmor" --strict-collection --format=sarif . > "$RUNNER_TEMP/zizmor.sarif"
+      run: node "$GITHUB_ACTION_PATH/index.js"
 
     - name: Upload to code scanning
       if: ${{ !github.event.repository.private }}
@@ -41,12 +24,3 @@ runs:
       with:
         sarif_file: ${{ runner.temp }}/zizmor.sarif
         category: zizmor
-
-    # Code scanning is not available on a private personal repo, so fail here.
-    - name: Scan private repository
-      if: github.event.repository.private
-      shell: bash
-      env:
-        GH_TOKEN: ${{ github.token }}
-      run: |
-        "$RUNNER_TEMP/zizmor" --strict-collection --min-severity high .

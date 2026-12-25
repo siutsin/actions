@@ -26,7 +26,7 @@ jobs:
 
 A public repository gets the findings in code scanning, as the check `zizmor`. A private one has no code scanning on a personal account, so the job fails on a high severity finding instead.
 
-The runner must be Linux on x64 or arm64, and have `gh`. GitHub-hosted Linux runners do. The action downloads zizmor from its GitHub release and checks the signature before it runs.
+The runner must be Linux on x64 or arm64, and have Node.js and `gh`. GitHub-hosted Linux runners do. The action downloads zizmor from its GitHub release and checks the signature before it runs.
 
 ## Configuration
 
