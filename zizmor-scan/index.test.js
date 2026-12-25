@@ -38,8 +38,10 @@ test('fails on a finding in a private repository', () => {
   assert.equal(read('temp/zizmor.sarif'), null);
 });
 
-test('fails if zizmor is killed', () => {
-  assert.equal(run({ end: 'kill -9 $$' }).status, 1);
+test('fails with the reason if zizmor is killed', () => {
+  const { status, stderr } = run({ end: 'kill -9 $$' });
+  assert.equal(status, 1);
+  assert.match(stderr, /SIGKILL/);
 });
 
 test('does not run a file with a bad signature', () => {

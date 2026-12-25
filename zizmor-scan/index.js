@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, openSync } from 'node:fs';
 import { join } from 'node:path';
 import { downloadRelease } from '../lib/download-release.js';
@@ -18,8 +18,6 @@ execFileSync('tar', ['-xzf', file, '-C', env.RUNNER_TEMP, 'zizmor']);
 const isPrivate = env.PRIVATE === 'true';
 const report = isPrivate ? 'inherit' : openSync(join(env.RUNNER_TEMP, 'zizmor.sarif'), 'w');
 const args = isPrivate ? ['--min-severity', 'high'] : ['--format=sarif'];
-const { status } = spawnSync(join(env.RUNNER_TEMP, 'zizmor'), ['--strict-collection', ...args, '.'], {
+execFileSync(join(env.RUNNER_TEMP, 'zizmor'), ['--strict-collection', ...args, '.'], {
   stdio: ['ignore', report, 'inherit'],
 });
-// The status is null if zizmor was killed.
-if (status !== 0) process.exitCode = 1;
