@@ -6,7 +6,7 @@ lint-markdown: ## Check Markdown files with markdownlint
 .PHONY: lint-yaml
 lint-yaml: ## Check workflows and actions with yamllint
 	@echo "Checking YAML files..."
-	@yamllint .github/workflows/ */action.yaml
+	@yamllint --strict .github/workflows/ */action.yaml
 
 .PHONY: lint-zizmor
 lint-zizmor: ## Run zizmor audit on workflows and actions
