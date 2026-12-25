@@ -8,7 +8,7 @@ const digest = 'sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61
 
 function push(overrides) {
   const env = {
-    IMAGE: 'ghcr.io/owner/repo/app',
+    IMAGE: 'ghcr.io/Owner/Repo/App',
     VERSION: 'v1.2.3',
     ARCHIVE: '/image.tar',
     GITHUB_ACTOR: 'actor',
@@ -31,6 +31,7 @@ global.fetch = async (url, {headers}) => {
   if (url.startsWith('https://ghcr.io/token?')) {
     return Response.json({ token: AUTH ? '' : 'fixture-bearer' }, {status: Number(AUTH || 200)});
   }
+  require('node:assert').equal(headers.Accept.split(', ').length, 4);
   require('node:assert').equal(headers.Authorization, 'Bearer fixture-bearer');
   require('node:assert').equal(url, 'https://ghcr.io/v2/owner/repo/app/manifests/v1.2.3');
   return Response.json({errors: ERROR ? [{code: ERROR}] : undefined}, {status: Number(STATUS)});
@@ -59,12 +60,14 @@ for (const overrides of [
     const { status, log, read, stderr } = push(overrides);
     assert.equal(status, 0, stderr);
     const output = read('output');
-    const config = output.split('\n')[0].slice(7);
-    assert.match(config, /^\/temp\/ghcr-\w+$/);
-    assert.equal(output, `config=${config}\ndigest=${digest}\n`);
+    const home = output.split('\n')[0].slice(5);
+    assert.match(home, /^\/temp\/ghcr-\w+$/);
+    const credentials = JSON.parse(read(`${home}/.docker/config.json`));
+    assert.equal(Buffer.from(credentials.auths['ghcr.io'].auth, 'base64').toString(), 'actor:fixture-password');
+    assert.equal(output, `home=${home}\nimage=ghcr.io/owner/repo/app\ndigest=${digest}\n`);
     assert.deepEqual(log, [
       'inspect --raw oci-archive:/image.tar',
-      `copy --all --preserve-digests --authfile ${config}/config.json oci-archive:/image.tar docker://ghcr.io/owner/repo/app@${digest}`,
+      `copy --all --preserve-digests --authfile ${home}/.docker/config.json oci-archive:/image.tar docker://ghcr.io/owner/repo/app@${digest}`,
     ]);
   });
 }

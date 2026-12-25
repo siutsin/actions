@@ -18,7 +18,7 @@ for (const [version, tags, latest, build = ''] of [
 ]) {
   test(`tags ${version} after ${JSON.stringify(tags)} with the version last`, () => {
     const { status, log } = runOnFakeRunner(join(import.meta.dirname, 'tag.js'), {
-      env: { IMAGE: image, VERSION: version, BUILD_TAG: build, DIGEST: 'sha256:abc', DOCKER_CONFIG: '/config' },
+      env: { IMAGE: image, VERSION: version, BUILD_TAG: build, DIGEST: 'sha256:abc' },
       setup(path) {
         writeFileSync(
           path('bin/skopeo'),
@@ -37,7 +37,7 @@ else require('node:fs').appendFileSync('${path('log')}', process.argv.slice(2).j
         .filter(Boolean)
         .map(
           (name) =>
-            `copy --all --preserve-digests --authfile /config/config.json docker://${image}@sha256:abc docker://${image}:${name}`,
+            `copy --all --preserve-digests --authfile /home/.docker/config.json docker://${image}@sha256:abc docker://${image}:${name}`,
         ),
     );
   });

@@ -45,7 +45,9 @@ jobs:
     if: github.event_name == 'push'
     needs: build
     runs-on: ubuntu-latest
-    concurrency: publish-image
+    concurrency:
+      group: publish-image
+      queue: max
     permissions:
       contents: read
       packages: write

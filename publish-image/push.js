@@ -1,12 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const { IMAGE, VERSION, BUILD_TAG, GH_TOKEN, GITHUB_ACTOR, ARCHIVE, OVERWRITE, RUNNER_TEMP, GITHUB_OUTPUT } =
-  process.env;
+const image = process.env.IMAGE.toLowerCase();
+const { VERSION, BUILD_TAG, GH_TOKEN, GITHUB_ACTOR, ARCHIVE, OVERWRITE, RUNNER_TEMP, GITHUB_OUTPUT } = process.env;
 delete process.env.GH_TOKEN;
-if (!/^ghcr\.io\/[a-z0-9][a-z0-9._-]*(\/[a-z0-9][a-z0-9._-]*)+$/.test(IMAGE))
+if (!/^ghcr\.io\/[a-z0-9][a-z0-9._-]*(\/[a-z0-9][a-z0-9._-]*)+$/.test(image))
   throw new Error('Expected a GHCR image without a tag');
 const tag = /^\w[\w.-]{0,127}$/;
 if (!tag.test(VERSION) || VERSION === 'latest') throw new Error('Expected a version tag');
@@ -19,7 +19,7 @@ if (
   throw new Error('Expected version-run-attempt with an optional short commit ID');
 
 const auth = Buffer.from(`${GITHUB_ACTOR}:${GH_TOKEN}`).toString('base64');
-const name = IMAGE.slice('ghcr.io/'.length);
+const name = image.slice('ghcr.io/'.length);
 const response = await fetch(`https://ghcr.io/token?service=ghcr.io&scope=repository:${name}:pull`, {
   headers: { Authorization: `Basic ${auth}` },
 });
@@ -27,7 +27,15 @@ if (!response.ok) throw new Error(`GHCR authentication failed (HTTP ${response.s
 const { token } = await response.json();
 if (!token) throw new Error('GHCR did not return a token');
 const manifest = await fetch(`https://ghcr.io/v2/${name}/manifests/${VERSION}`, {
-  headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.oci.image.index.v1+json' },
+  headers: {
+    Authorization: `Bearer ${token}`,
+    Accept: [
+      'application/vnd.oci.image.index.v1+json',
+      'application/vnd.oci.image.manifest.v1+json',
+      'application/vnd.docker.distribution.manifest.list.v2+json',
+      'application/vnd.docker.distribution.manifest.v2+json',
+    ].join(', '),
+  },
   redirect: 'error',
 });
 if (manifest.status === 200) {
@@ -39,15 +47,17 @@ if (manifest.status === 200) {
     throw new Error('Unexpected GHCR error');
 }
 
-const config = mkdtempSync(join(RUNNER_TEMP, 'ghcr-'));
-const file = join(config, 'config.json');
+// The attestation action reads $HOME/.docker/config.json. Keep the runner's credentials intact.
+const home = mkdtempSync(join(RUNNER_TEMP, 'ghcr-'));
+mkdirSync(join(home, '.docker'));
+const file = join(home, '.docker', 'config.json');
 writeFileSync(file, JSON.stringify({ auths: { 'ghcr.io': { auth } } }), { mode: 0o600 });
 const archive = `oci-archive:${ARCHIVE}`;
 const raw = execFileSync('skopeo', ['inspect', '--raw', archive]);
 const digest = `sha256:${createHash('sha256').update(raw).digest('hex')}`;
 execFileSync(
   'skopeo',
-  ['copy', '--all', '--preserve-digests', '--authfile', file, archive, `docker://${IMAGE}@${digest}`],
+  ['copy', '--all', '--preserve-digests', '--authfile', file, archive, `docker://${image}@${digest}`],
   { stdio: 'inherit' },
 );
-appendFileSync(GITHUB_OUTPUT, `config=${config}\ndigest=${digest}\n`);
+appendFileSync(GITHUB_OUTPUT, `home=${home}\nimage=${image}\ndigest=${digest}\n`);

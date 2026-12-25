@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
-const { IMAGE, VERSION, BUILD_TAG, DIGEST, DOCKER_CONFIG } = process.env;
-const file = join(DOCKER_CONFIG, 'config.json');
+const { IMAGE, VERSION, BUILD_TAG, DIGEST, HOME } = process.env;
+const file = join(HOME, '.docker', 'config.json');
 const image = `docker://${IMAGE}`;
 const tag = (name) =>
   execFileSync(
