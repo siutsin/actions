@@ -1,6 +1,6 @@
 # claude-review
 
-Reviews PRs by the repository owner with Claude, and answers `@claude` from the owner in reviews, review comments and new issues.
+Reviews PRs with Claude, and answers `@claude` in reviews, review comments and new issues.
 
 ## Usage
 
@@ -9,7 +9,7 @@ name: Claude Code
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
   pull_request_review:
     types: [submitted]
   pull_request_review_comment:
@@ -29,6 +29,8 @@ concurrency:
 
 jobs:
   claude-review:
+    # Only a PR run gets the name of the required check. A comment cannot replace its result.
+    name: ${{ github.event_name == 'pull_request' && 'claude-review' || 'claude-reply' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: automation
@@ -42,8 +44,37 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 ```
 
-It needs the [Claude GitHub App](https://github.com/apps/claude) and the secret `CLAUDE_CODE_OAUTH_TOKEN`. In this example, the secret is in the environment `automation`.
+It needs the [Claude GitHub App](https://github.com/apps/claude) and the secret `CLAUDE_CODE_OAUTH_TOKEN`. In this example, the secret is in the environment `automation`. The runner needs Node.js and `gh`, which GitHub-hosted runners have.
 
-The runner needs Node.js and `gh`, which GitHub-hosted runners have.
+For PR reviews only, remove the other events.
 
-It passes without a review for a PR by another author, from a fork or by Renovate. Claude also skips a PR that changes the calling workflow, until that workflow is on the default branch.
+## Inputs
+
+| Input                     | Default  | Description                                                                                           |
+|---------------------------|----------|-------------------------------------------------------------------------------------------------------|
+| `claude_code_oauth_token` | Required | Claude Code OAuth token                                                                               |
+| `allowed_roles`           | `OWNER`  | Whose PRs and `@claude` comments Claude accepts: a comma list of `OWNER`, `MEMBER` and `COLLABORATOR` |
+| `allowed_bots`            | None     | Bots that Claude accepts, as a comma list of names such as `renovate`                                 |
+| `instructions`            | None     | Extra review instructions for this repository                                                         |
+
+In a repository of an organisation, nobody has the role `OWNER`. Use `MEMBER` there.
+
+```yaml
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          allowed_roles: OWNER, COLLABORATOR
+          instructions: |
+            - Check Kubernetes YAML and RBAC.
+            - Skip generated CRD YAML.
+```
+
+## When it skips a PR
+
+The check passes and a notice gives the reason if:
+
+- The author does not have an allowed role and is not an allowed bot.
+- A bot that is not allowed started the run, for example with a push.
+- The PR comes from a fork or is a draft.
+- The PR changes the workflow that calls this action. Claude refuses to run until that workflow is on the default branch.
+
+To skip more, add an `if:` to the step and not to the job. To make the check required, use the name `claude-review` and do not add a `paths` filter, because a workflow that does not start blocks the PR.
