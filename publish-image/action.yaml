@@ -30,6 +30,7 @@ runs:
         GH_TOKEN: ${{ github.token }}
         IMAGE: ${{ inputs.image }}
         VERSION: ${{ inputs.version }}
+        LATEST_FOR_SHA: ${{ inputs.latest_for_sha }}
         OVERWRITE: ${{ inputs.overwrite }}
         ARCHIVE: ${{ inputs.archive }}
         BUILD_TAG: ${{ inputs.build_tag }}

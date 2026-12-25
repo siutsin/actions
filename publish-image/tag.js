@@ -16,7 +16,7 @@ const tag = (name) =>
 // Treat v1.2.3 and 1.2.3 as one series. Commit IDs and prereleases have no stable ordering.
 const stable = /^([a-zA-Z][\w-]*-)?v?(\d+\.\d+\.\d+)$/;
 const current = stable.exec(VERSION);
-const pinned = LATEST_FOR_SHA === 'true' && /^[0-9a-f]{40}$/.test(VERSION);
+const pinned = LATEST_FOR_SHA === 'true';
 if (pinned) {
   // A queued run may hold an older pin. Compare caller commits, not upstream hashes.
   const ref = `repos/${GITHUB_REPOSITORY}/commits/HEAD`;

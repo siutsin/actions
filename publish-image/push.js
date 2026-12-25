@@ -8,6 +8,8 @@ const { VERSION, BUILD_TAG, GH_TOKEN, GITHUB_ACTOR, ARCHIVE, OVERWRITE, RUNNER_T
 delete process.env.GH_TOKEN;
 if (!/^ghcr\.io\/[a-z0-9][a-z0-9._-]*(\/[a-z0-9][a-z0-9._-]*)+$/.test(image))
   throw new Error('Expected a GHCR image without a tag');
+if (process.env.LATEST_FOR_SHA === 'true' && !/^[0-9a-f]{40}$/.test(VERSION))
+  throw new Error('latest_for_sha requires a full lowercase 40-character commit ID');
 const tag = /^\w[\w.-]{0,127}$/;
 if (!tag.test(VERSION) || VERSION === 'latest') throw new Error('Expected a version tag');
 if (

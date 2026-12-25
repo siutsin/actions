@@ -74,6 +74,8 @@ for (const overrides of [
 
 for (const [options, message] of [
   [{ IMAGE: 'example.org/owner/app' }, /GHCR image/],
+  [{ LATEST_FOR_SHA: 'true', VERSION: 'abc1234' }, /full lowercase/],
+  [{ LATEST_FOR_SHA: 'true', VERSION: 'A'.repeat(40) }, /full lowercase/],
   [{ VERSION: 'latest' }, /version tag/],
   [{ BUILD_TAG: 'latest' }, /version-run/],
   [{ BUILD_TAG: 'v1.2.3-other' }, /version-run/],
