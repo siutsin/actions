@@ -8,8 +8,6 @@ Reusable GitHub Actions.
 | [`conventional-pr-title`](conventional-pr-title) | Fails if the PR title does not follow Conventional Commits |
 | [`zizmor-scan`](zizmor-scan)                     | Scans workflows and actions for security problems          |
 
-Each action has its own README. Pin an action to the full commit SHA of a release, so that Renovate can update it.
-
 ## Third-party actions
 
 These actions are not from GitHub. The goal is to keep this list short.
