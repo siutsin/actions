@@ -2,10 +2,5 @@ name: Conventional PR title
 description: Fail if the pull request title does not follow Conventional Commits.
 
 runs:
-  using: composite
-  steps:
-    - name: Check title
-      shell: bash
-      env:
-        TITLE: ${{ github.event.pull_request.title }}
-      run: '"$GITHUB_ACTION_PATH/check.sh"'
+  using: node24
+  main: index.mjs

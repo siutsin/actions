@@ -14,7 +14,7 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
-      run: '"$GITHUB_ACTION_PATH/should-run.sh"'
+      run: node "$GITHUB_ACTION_PATH/index.mjs"
 
     - name: Checkout
       if: steps.check.outputs.should-run == 'true'

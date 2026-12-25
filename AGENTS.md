@@ -7,15 +7,14 @@
 
 ## Actions
 
-- Each action lives in `<name>/` with an `action.yaml`. Put branching logic in a script with a `test.sh` next to it.
+- Each action lives in `<name>/` with an `action.yaml`. Write logic in plain JavaScript without npm packages, with a `*.test.mjs` next to it. Do not add shell scripts.
 - Pass event data and inputs to scripts through `env`. Never put `${{ }}` inside `run`.
-- Prefer shell to a new dependency.
 - Document each action in its own `README.md`. In the root `README.md`, add only a row to the table, in alphabetical order.
 - Release with a `vX.Y.Z` tag. One version covers all actions.
 
 ## Workflows
 
-- A workflow here only calls an action from this repository, with `uses: $/<name>`. Put the logic in the action, so that other repositories can use it.
+- Put logic that other repositories can use in an action, and call it here with `uses: $/<name>`.
 - Do not assume the name of the default branch. Triggers cannot read it, so use `branches: [main, master]` for `push` and no branch filter for `pull_request`.
 
 ## Commits

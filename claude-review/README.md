@@ -44,4 +44,6 @@ jobs:
 
 It needs the [Claude GitHub App](https://github.com/apps/claude) and the secret `CLAUDE_CODE_OAUTH_TOKEN`. In this example, the secret is in the environment `automation`.
 
+The runner needs Node.js and `gh`, which GitHub-hosted runners have.
+
 It passes without a review for a PR by another author, from a fork or by Renovate. Claude also skips a PR that changes the calling workflow, until that workflow is on the default branch.
