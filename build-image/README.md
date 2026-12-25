@@ -21,8 +21,8 @@ steps:
 | Name           | Default | Purpose                                  |
 |----------------|---------|------------------------------------------|
 | `context`      | `.`     | Directory with the Dockerfile            |
-| `upstream-ref` | Omitted | Pass the version as `UPSTREAM_REF`       |
-| `upstream-sha` | Omitted | Pass the source commit as `UPSTREAM_SHA` |
+| `upstream_ref` | Omitted | Pass the version as `UPSTREAM_REF`       |
+| `upstream_sha` | Omitted | Pass the source commit as `UPSTREAM_SHA` |
 
 Keep secrets out of build arguments. Provenance can expose their values.
 

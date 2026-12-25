@@ -54,8 +54,8 @@ test('scans both platforms from the same archive before returning it', () => {
 test('passes the upstream arguments and context and removes the builder on failure', () => {
   const { status, log, read } = run({
     INPUT_CONTEXT: 'images/app',
-    'INPUT_UPSTREAM-REF': 'v1',
-    'INPUT_UPSTREAM-SHA': 'abc',
+    INPUT_UPSTREAM_REF: 'v1',
+    INPUT_UPSTREAM_SHA: 'abc',
     FAIL: 'buildx build',
     CODE: '1',
   });

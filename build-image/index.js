@@ -10,7 +10,7 @@ const run = (command, ...args) => execFileSync(command, args, { stdio: 'inherit'
 
 const args = [];
 for (const key of ['REF', 'SHA']) {
-  const value = env[`INPUT_UPSTREAM-${key}`];
+  const value = env[`INPUT_UPSTREAM_${key}`];
   if (value) args.push('--build-arg', `UPSTREAM_${key}=${value}`);
 }
 

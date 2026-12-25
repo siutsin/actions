@@ -5,9 +5,9 @@ inputs:
   context:
     description: Directory with the Dockerfile.
     default: "."
-  upstream-ref:
+  upstream_ref:
     description: Value for the UPSTREAM_REF build argument.
-  upstream-sha:
+  upstream_sha:
     description: Value for the UPSTREAM_SHA build argument.
 
 outputs:
