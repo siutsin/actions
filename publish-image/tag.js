@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
 const { IMAGE, VERSION, BUILD_TAG, DIGEST, HOME } = process.env;
-const { LATEST_FOR_SHA, DEFAULT_BRANCH, GITHUB_REPOSITORY, GITHUB_SHA, GH_TOKEN } = process.env;
+const { LATEST_FOR_SHA, GITHUB_REPOSITORY, GITHUB_SHA, GH_TOKEN } = process.env;
 delete process.env.GH_TOKEN;
 const file = join(HOME, '.docker', 'config.json');
 const image = `docker://${IMAGE}`;
@@ -19,8 +19,8 @@ const current = stable.exec(VERSION);
 const pinned = LATEST_FOR_SHA === 'true' && /^[0-9a-f]{40}$/.test(VERSION);
 if (pinned) {
   // A queued run may hold an older pin. Compare caller commits, not upstream hashes.
-  const ref = `repos/${GITHUB_REPOSITORY}/git/ref/heads/${DEFAULT_BRANCH}`;
-  const tip = execFileSync('gh', ['api', ref, '--jq', '.object.sha'], {
+  const ref = `repos/${GITHUB_REPOSITORY}/commits/HEAD`;
+  const tip = execFileSync('gh', ['api', ref, '--jq', '.sha'], {
     encoding: 'utf8',
     env: { ...process.env, GH_TOKEN },
   }).trim();

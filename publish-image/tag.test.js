@@ -56,7 +56,6 @@ for (const [tip, success] of [
         DIGEST: 'sha256:abc',
         LATEST_FOR_SHA: 'true',
         BUILD_TAG: `${sha}-123-1`,
-        DEFAULT_BRANCH: 'trunk',
         GITHUB_REPOSITORY: 'owner/images',
         GITHUB_SHA: 'current',
         GH_TOKEN: 'fixture',
@@ -83,7 +82,7 @@ require('node:fs').appendFileSync('${path('log')}',process.argv.at(-1) + '\\n');
     });
     assert.equal(status, success ? 0 : 1);
     assert.deepEqual(log, [
-      'api repos/owner/images/git/ref/heads/trunk --jq .object.sha',
+      'api repos/owner/images/commits/HEAD --jq .sha',
       ...(success ? [`${sha}-123-1`, 'latest', sha].map((name) => `docker://${image}:${name}`) : []),
     ]);
   });
