@@ -25,3 +25,9 @@ jobs:
 ```
 
 A public repository gets the findings in code scanning, as the check `zizmor`. A private one has no code scanning on a personal account, so the job fails on a high severity finding instead.
+
+## Configuration
+
+The scan uses [`zizmor.yaml`](zizmor.yaml) and ignores a zizmor configuration in the calling repository. zizmor reports 64-character commit ids as unpinned, so this file accepts any ref for `siutsin/actions/*`. All other actions still need a commit id.
+
+If the calling repository also runs zizmor outside this action, add the same rule to its `.github/zizmor.yml`.
