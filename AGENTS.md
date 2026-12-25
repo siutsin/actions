@@ -26,6 +26,7 @@
 
 - Install the tools: `mise install`
 - Validate: `make test`
+- Fix JavaScript format and safe lint problems: `biome check --write`
 
 Run `make test` after changes. If local tooling needs a path override, state that in the final response.
 

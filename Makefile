@@ -1,3 +1,8 @@
+.PHONY: lint-javascript
+lint-javascript: ## Check JavaScript and JSON files with Biome
+	@echo "Checking JavaScript files..."
+	@biome check --error-on-warnings .
+
 .PHONY: lint-markdown
 lint-markdown: ## Check Markdown files with rumdl
 	@echo "Checking Markdown files..."
@@ -21,5 +26,5 @@ test-actions: ## Run the tests of the actions and require full coverage
 		--test-coverage-functions=100 "*/*.test.js"
 
 .PHONY: test
-test: lint-markdown lint-yaml lint-zizmor test-actions
+test: lint-javascript lint-markdown lint-yaml lint-zizmor test-actions
 	@echo "All validation and quality checks passed!"
