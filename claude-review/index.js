@@ -12,6 +12,7 @@ const changedFiles = () =>
     .trim()
     .split('\n');
 
+const allowedBots = parseBots(env.ALLOWED_BOTS);
 const reason = skipReason({
   eventName: env.GITHUB_EVENT_NAME,
   event,
@@ -19,9 +20,9 @@ const reason = skipReason({
   // For example me/repo/.github/workflows/claude.yaml@refs/pull/1/merge
   workflowPath: env.GITHUB_WORKFLOW_REF.replace(`${env.GITHUB_REPOSITORY}/`, '').split('@')[0],
   allowedRoles: parseRoles(env.ALLOWED_ROLES),
-  allowedBots: parseBots(env.ALLOWED_BOTS),
+  allowedBots,
   changedFiles,
 });
 
 if (reason) console.log(`::notice title=Claude skipped::Claude did not run, because ${reason}.`);
-appendFileSync(env.GITHUB_OUTPUT, `should-run=${!reason}\n`);
+appendFileSync(env.GITHUB_OUTPUT, `should-run=${!reason}\nallowed-bots=${allowedBots}\n`);

@@ -1,18 +1,20 @@
 const ROLES = ['OWNER', 'MEMBER', 'COLLABORATOR'];
 
-// Turns "OWNER, MEMBER" into ['OWNER', 'MEMBER'].
+// GitHub passes inputs only as text, so a list has one item per line. Commas also work.
+const parseList = (text) => text.split(/[\s,]+/).filter(Boolean);
+
 export function parseRoles(text) {
-  const roles = text.split(',').map((role) => role.trim());
-  if (!roles.every((role) => ROLES.includes(role))) {
-    throw new Error(`allowed_roles must be a comma list of ${ROLES.join(', ')}, but it is "${text}"`);
+  const roles = parseList(text);
+  if (!roles.length || !roles.every((role) => ROLES.includes(role))) {
+    throw new Error(`allowed_roles must list ${ROLES.join(', ')}, one per line, but it is ${JSON.stringify(text)}`);
   }
   return roles;
 }
 
 // GitHub shows an app as "name[bot]". The suffix and the case do not matter here.
-const botName = (login) => login.trim().toLowerCase().replace(/\[bot\]$/, '');
+const botName = (login) => login.toLowerCase().replace(/\[bot\]$/, '');
 
-export const parseBots = (text) => text.split(',').map(botName).filter(Boolean);
+export const parseBots = (text) => parseList(text).map(botName);
 
 // Returns why Claude must not run, or null if it must run.
 // changedFiles is a function, because only a PR needs that request.

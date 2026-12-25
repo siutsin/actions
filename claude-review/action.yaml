@@ -6,10 +6,10 @@ inputs:
     description: Claude Code OAuth token.
     required: true
   allowed_roles:
-    description: Whose PRs and @claude comments Claude accepts. A comma list of OWNER, MEMBER and COLLABORATOR.
+    description: Whose PRs and @claude comments Claude accepts. List OWNER, MEMBER or COLLABORATOR, one per line.
     default: OWNER
   allowed_bots:
-    description: Bots that Claude accepts, as a comma list of names such as renovate. All other bots are skipped.
+    description: Bots that Claude accepts, such as renovate, one per line. All other bots are skipped.
     default: ""
   instructions:
     description: Extra review instructions for the calling repository.
@@ -38,7 +38,7 @@ runs:
       uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
       with:
         claude_code_oauth_token: ${{ inputs.claude_code_oauth_token }}
-        allowed_bots: ${{ inputs.allowed_bots }}
+        allowed_bots: ${{ steps.check.outputs.allowed-bots }}
         # Progress tracking on a PR rejects SHA-256 commit ids. Use it for
         # PRs again once anthropics/claude-code-action#2145 is fixed.
         track_progress: ${{ github.event_name == 'issues' }}
