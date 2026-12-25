@@ -1,0 +1,53 @@
+name: Publish image
+description: Push an OCI archive to GHCR by digest, attest it and apply tags.
+
+inputs:
+  archive:
+    description: Path to the OCI archive from build-image.
+    required: true
+  image:
+    description: GHCR image name without a tag.
+    default: ghcr.io/${{ github.repository }}
+  version:
+    description: Exact version tag.
+    required: true
+  overwrite:
+    description: Allow a rebuild to replace the version.
+    default: "false"
+  build_tag:
+    description: Additional tag unique to this build.
+
+runs:
+  using: composite
+  steps:
+    - name: Push by digest
+      id: push
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        IMAGE: ${{ inputs.image }}
+        VERSION: ${{ inputs.version }}
+        OVERWRITE: ${{ inputs.overwrite }}
+        ARCHIVE: ${{ inputs.archive }}
+        BUILD_TAG: ${{ inputs.build_tag }}
+      run: node "$GITHUB_ACTION_PATH/push.js"
+
+    - name: Sign the published digest
+      uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      env:
+        HOME: ${{ steps.push.outputs.home }}
+      with:
+        subject-name: ${{ steps.push.outputs.image }}
+        subject-digest: ${{ steps.push.outputs.digest }}
+        push-to-registry: true
+        create-storage-record: false
+
+    - name: Tag the signed digest
+      shell: bash
+      env:
+        HOME: ${{ steps.push.outputs.home }}
+        IMAGE: ${{ steps.push.outputs.image }}
+        VERSION: ${{ inputs.version }}
+        BUILD_TAG: ${{ inputs.build_tag }}
+        DIGEST: ${{ steps.push.outputs.digest }}
+      run: node "$GITHUB_ACTION_PATH/tag.js"
