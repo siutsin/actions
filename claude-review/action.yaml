@@ -32,7 +32,7 @@ runs:
         track_progress: ${{ github.event_name == 'issues' }}
         # Reviews of large changes used 11 to 15 turns (siutsin/images#412). Give margin.
         claude_args: >-
-          --model claude-sonnet-4-6
+          --model claude-sonnet-5-6
           --max-turns 30
           --allowedTools "mcp__github_inline_comment__create_inline_comment"
           --allowedTools "Bash(gh pr comment:*),Bash(gh pr edit:*),Bash(gh pr view:*),Bash(gh pr diff:*)"
