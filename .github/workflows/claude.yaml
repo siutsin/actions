@@ -1,6 +1,7 @@
 name: Claude Code
 
 on:
+  workflow_call:
   pull_request_review_comment:
     types: [created]
   pull_request:
@@ -113,7 +114,7 @@ jobs:
             1. Code quality, readability, and best practices
             2. Security vulnerabilities
             3. Potential bugs or edge cases
-            4. Action and workflow correctness
+            4. Workflow, action and Dockerfile correctness
 
             Skip auto-generated files and lock files.
             Keep output short and concise. Use bullet points where possible.

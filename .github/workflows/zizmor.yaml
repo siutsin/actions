@@ -1,6 +1,7 @@
 name: GitHub Actions Security Analysis
 
 on:
+  workflow_call:
   push:
     branches:
       - master
@@ -42,7 +43,8 @@ jobs:
 
   upload:
     name: zizmor upload
-    if: always() && needs.zizmor.result != 'cancelled'
+    # Code scanning is not available on a private personal repo.
+    if: always() && needs.zizmor.result != 'cancelled' && !github.event.repository.private
     needs: zizmor
     runs-on: ubuntu-latest
     permissions:
