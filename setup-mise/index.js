@@ -23,6 +23,8 @@ chmodSync(mise, 0o755);
 appendFileSync(env.GITHUB_PATH, `${bin}\n${shims}\n`);
 // GITHUB_PATH only affects later steps, but install hooks can call mise and the tools too.
 env.PATH = `${shims}:${bin}:${env.PATH}`;
+// Only JavaScript actions get this token. Install scripts could use it to change the Actions cache.
+delete env.ACTIONS_RUNTIME_TOKEN;
 
 const args = env.INPUT_INSTALL_ARGS.split(/\s+/).filter(Boolean);
 execFileSync(mise, ['install', ...args], { stdio: 'inherit' });

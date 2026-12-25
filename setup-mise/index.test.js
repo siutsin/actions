@@ -58,6 +58,11 @@ test('uses the token for the download, and leaves GH_TOKEN of the job to install
   }
 });
 
+test('hides the runtime token of the runner from install scripts', () => {
+  const { read } = run({ env: { ACTIONS_RUNTIME_TOKEN: 'secret' }, end: 'env > "$HOME/env"' });
+  assert.doesNotMatch(read('home/env'), /ACTIONS_RUNTIME_TOKEN|secret/);
+});
+
 test('replaces a symlink and not its target', () => {
   const { status, read } = run({
     prepare: (path) => {
