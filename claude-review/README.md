@@ -19,10 +19,11 @@ on:
 
 permissions: {}
 
-# The event name keeps an inline comment by Claude from cancelling its own review.
+# A new push cancels the review of the old one. Comments never cancel a run.
 concurrency:
   group: >-
     ${{ github.workflow }}-${{ github.event_name }}-${{
+    github.event.comment.id || github.event.review.id ||
     github.event.pull_request.number || github.event.issue.number }}
   cancel-in-progress: true
 

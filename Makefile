@@ -11,7 +11,7 @@ lint-yaml: ## Check workflows and actions with yamllint
 .PHONY: lint-zizmor
 lint-zizmor: ## Run zizmor audit on workflows and actions
 	@echo "Running zizmor audit..."
-	@zizmor --no-config --min-severity high .
+	@zizmor --no-config --strict-collection --min-severity high .
 
 .PHONY: test-actions
 test-actions: ## Run the test script of each action

@@ -19,7 +19,7 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
-      run: uvx zizmor==1.33.1 --format=sarif . > "$RUNNER_TEMP/zizmor.sarif"
+      run: uvx zizmor==1.33.1 --strict-collection --format=sarif . > "$RUNNER_TEMP/zizmor.sarif"
 
     - name: Upload to code scanning
       if: ${{ !github.event.repository.private }}
@@ -34,4 +34,4 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
-      run: uvx zizmor==1.33.1 --min-severity high .
+      run: uvx zizmor==1.33.1 --strict-collection --min-severity high .
