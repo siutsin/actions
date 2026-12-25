@@ -3,14 +3,14 @@
 ## Scope
 
 - This repository holds reusable GitHub Actions. Other repositories run them, so keep changes backward compatible.
-- The goal is to depend on fewer third-party actions. First use the tools on the runner, such as `gh` and Node.js, and the actions of GitHub. Add a third-party action only if our own code would be much larger, and give the reason in the PR.
+- The goal is to depend on fewer third-party actions. First use the tools on the runner, such as `gh` and Node.js, and the actions of GitHub. Add a third-party action only if our own code would be much larger, and list it with the reason in the root `README.md`.
 - Do not revert unrelated local changes.
 
 ## Actions
 
 - Each action lives in `<name>/` with an `action.yaml`. Write logic in plain JavaScript without npm packages, with a `*.test.js` next to it. Tests must cover all lines, branches and functions. Do not add shell scripts.
 - Pass event data and inputs to scripts through `env`. Never put `${{ }}` inside `run`.
-- Document each action in its own `README.md`. In the root `README.md`, add only a row to the table, in alphabetical order.
+- Document each action in its own `README.md`. In the root `README.md`, add only a row to the tables, in alphabetical order.
 - Release with a `vX.Y.Z` tag. One version covers all actions.
 
 ## Workflows
