@@ -4,8 +4,8 @@ Reusable GitHub Actions and workflows.
 
 | Name                                                        | Type     | Description                                                |
 |-------------------------------------------------------------|----------|------------------------------------------------------------|
-| [`conventional-pr-title`](conventional-pr-title)            | Action   | Fails if the PR title does not follow Conventional Commits |
 | [`claude.yaml`](.github/workflows/README.md)                | Workflow | Reviews PRs with Claude and answers `@claude`              |
+| [`conventional-pr-title`](conventional-pr-title)            | Action   | Fails if the PR title does not follow Conventional Commits |
 | [`conventional-pr-title.yaml`](.github/workflows/README.md) | Workflow | Runs the `conventional-pr-title` action                    |
 | [`test.yaml`](.github/workflows/README.md)                  | Workflow | Installs the mise tools and runs `make test`               |
 | [`zizmor.yaml`](.github/workflows/README.md)                | Workflow | Scans workflows for security problems                      |
