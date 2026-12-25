@@ -1,12 +1,12 @@
 .PHONY: lint-markdown
-lint-markdown: ## Check Markdown files with markdownlint
+lint-markdown: ## Check Markdown files with rumdl
 	@echo "Checking Markdown files..."
-	@markdownlint "**/*.md" --ignore node_modules/
+	@rumdl check --no-cache .
 
 .PHONY: lint-yaml
-lint-yaml: ## Check workflows and actions with yamllint
+lint-yaml: ## Check workflows and actions with ryl
 	@echo "Checking YAML files..."
-	@yamllint --strict .github/workflows/ */action.yaml
+	@ryl check --strict .github/workflows/ */action.yaml
 
 .PHONY: lint-zizmor
 lint-zizmor: ## Run zizmor audit on workflows and actions
