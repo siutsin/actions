@@ -10,7 +10,7 @@
 - Each action lives in `<name>/` with an `action.yaml`. Put logic in a script with a `test.sh` next to it.
 - Pass event data and inputs to scripts through `env`. Never put `${{ }}` inside `run`.
 - Prefer shell to a new dependency.
-- Add each action to the table in `README.md`.
+- Document each action in its own `README.md`. In the root `README.md`, add only a row to the table.
 - Release with a `vX.Y.Z` tag. One version covers all actions.
 
 ## Commits
