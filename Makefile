@@ -14,9 +14,11 @@ lint-zizmor: ## Run zizmor audit on workflows and actions
 	@zizmor --no-config --strict-collection --min-severity high .
 
 .PHONY: test-actions
-test-actions: ## Run the tests of the actions
+test-actions: ## Run the tests of the actions and require full coverage
 	@echo "Testing actions..."
-	@node --test "*/*.test.js"
+	@node --test --experimental-test-coverage --test-coverage-include-all --test-coverage-include="*/*.js" \
+		--test-coverage-exclude="*/*.test.js" --test-coverage-lines=100 --test-coverage-branches=100 \
+		--test-coverage-functions=100 "*/*.test.js"
 
 .PHONY: test
 test: lint-markdown lint-yaml lint-zizmor test-actions

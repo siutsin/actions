@@ -7,7 +7,7 @@
 
 ## Actions
 
-- Each action lives in `<name>/` with an `action.yaml`. Write logic in plain JavaScript without npm packages, with a `*.test.js` next to it. Do not add shell scripts.
+- Each action lives in `<name>/` with an `action.yaml`. Write logic in plain JavaScript without npm packages, with a `*.test.js` next to it. Tests must cover all lines, branches and functions. Do not add shell scripts.
 - Pass event data and inputs to scripts through `env`. Never put `${{ }}` inside `run`.
 - Document each action in its own `README.md`. In the root `README.md`, add only a row to the table, in alphabetical order.
 - Release with a `vX.Y.Z` tag. One version covers all actions.
