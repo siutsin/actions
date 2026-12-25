@@ -6,7 +6,7 @@ inputs:
     description: Arguments for `mise install`, such as tool names or --locked. The default installs all tools.
     default: ""
   github_token:
-    description: Token for downloads. Without one, GitHub limits their number.
+    description: Token for downloads. It must not be empty, because `gh` needs one.
     default: ${{ github.token }}
 
 runs:
