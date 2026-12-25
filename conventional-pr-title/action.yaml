@@ -1,4 +1,4 @@
-name: PR title
+name: Conventional PR title
 description: Fail if the pull request title does not follow Conventional Commits.
 
 runs:
