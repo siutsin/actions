@@ -1,4 +1,4 @@
-name: PR Title
+name: Conventional PR Title
 
 on:
   pull_request:
@@ -9,10 +9,10 @@ on:
 permissions: {}
 
 jobs:
-  pr-title:
+  conventional-pr-title:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
       - name: Check PR title
-        uses: $/pr-title
+        uses: $/conventional-pr-title
