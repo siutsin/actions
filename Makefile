@@ -11,7 +11,7 @@ lint-markdown: ## Check Markdown files with rumdl
 .PHONY: lint-yaml
 lint-yaml: ## Check workflows and actions with ryl
 	@echo "Checking YAML files..."
-	@ryl check --strict .github/workflows/ */action.yaml
+	@ryl check --strict .github/workflows/ */*.yaml
 
 .PHONY: lint-zizmor
 lint-zizmor: ## Run zizmor audit on workflows and actions

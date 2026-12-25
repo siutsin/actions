@@ -9,6 +9,11 @@ runs:
       with:
         persist-credentials: false
 
+    - name: Add the default configuration
+      if: hashFiles('zizmor.yml', 'zizmor.yaml', '.github/zizmor.yml', '.github/zizmor.yaml') == ''
+      shell: bash
+      run: cp "$GITHUB_ACTION_PATH/zizmor.yaml" .github/zizmor.yaml
+
     - name: Install uv
       uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       with:
