@@ -3,13 +3,19 @@ import { appendFileSync, chmodSync, copyFileSync, mkdirSync, rmSync } from 'node
 import { join } from 'node:path';
 import { downloadRelease } from '../lib/download-release.js';
 
+// renovate: jdx/mise
+const MISE_VERSION = '2026.12.18';
+
 const { env } = process;
-const version = env.MISE_VERSION;
 const bin = join(env.HOME, '.local/bin');
 const shims = join(env.HOME, '.local/share/mise/shims');
 const mise = join(bin, 'mise');
 
-const file = downloadRelease('jdx/mise', version, `mise-v${version}-linux-${process.arch}`);
+// gh reads GH_TOKEN, and mise reads GITHUB_TOKEN.
+env.GH_TOKEN = env.INPUT_GITHUB_TOKEN;
+env.GITHUB_TOKEN = env.INPUT_GITHUB_TOKEN;
+
+const file = downloadRelease('jdx/mise', MISE_VERSION, `mise-v${MISE_VERSION}-linux-${process.arch}`);
 mkdirSync(bin, { recursive: true });
 rmSync(mise, { force: true }); // A copy would write through a symlink.
 copyFileSync(file, mise);
@@ -18,5 +24,5 @@ appendFileSync(env.GITHUB_PATH, `${bin}\n${shims}\n`);
 // GITHUB_PATH only affects later steps, but install hooks can call mise and the tools too.
 env.PATH = `${shims}:${bin}:${env.PATH}`;
 
-const args = env.INSTALL_ARGS.split(/\s+/).filter(Boolean);
+const args = env.INPUT_INSTALL_ARGS.split(/\s+/).filter(Boolean);
 execFileSync(mise, ['install', ...args], { stdio: 'inherit' });

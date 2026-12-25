@@ -12,9 +12,9 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Update a version in an action that has a comment such as `# renovate: jdx/mise` above it.",
-      "managerFilePatterns": ["/^[^/]+/action\\.yaml$/"],
-      "matchStrings": ["# renovate: (?<depName>\\S+)\\s+\\w+_VERSION: (?<currentValue>\\S+)"],
+      "description": "Update a version in an action that has a comment such as `renovate: jdx/mise` above it.",
+      "managerFilePatterns": ["/^[^/]+/(action\\.yaml|index\\.js)$/"],
+      "matchStrings": ["(#|//) renovate: (?<depName>\\S+)\\s+(const )?\\w+_VERSION(: | = ')(?<currentValue>[\\w.]+)"],
       "datasourceTemplate": "github-releases",
       "extractVersionTemplate": "^v(?<version>.+)$"
     }

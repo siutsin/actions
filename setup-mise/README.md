@@ -13,12 +13,13 @@ Installs [mise](https://mise.jdx.dev) and the tools in the `mise.toml` of the re
       - run: make test
 ```
 
-Check out the repository first. The runner must be Linux on x64 or arm64, and have Node.js and `gh`. GitHub-hosted Linux runners do. The action downloads mise from its GitHub release and checks the signature before it runs.
+Check out the repository first. The runner must be Linux on x64 or arm64, and have `gh`. GitHub-hosted Linux runners do. The action downloads mise from its GitHub release and checks the signature before it runs.
 
 ## Inputs
 
-| Input          | Default | Description                                                                                               |
-|----------------|---------|-----------------------------------------------------------------------------------------------------------|
-| `install_args` | None    | Arguments for `mise install`, such as tool names or `--locked`. Without it, the action installs all tools |
+| Input          | Default        | Description                                                                                               |
+|----------------|----------------|-----------------------------------------------------------------------------------------------------------|
+| `install_args` | None           | Arguments for `mise install`, such as tool names or `--locked`. Without it, the action installs all tools |
+| `github_token` | `github.token` | Token for downloads. Without one, GitHub limits their number                                              |
 
 It does not cache the tools, and it does not export the `[env]` section of `mise.toml`.

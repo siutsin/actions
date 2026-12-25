@@ -5,17 +5,10 @@ inputs:
   install_args:
     description: Arguments for `mise install`, such as tool names or --locked. The default installs all tools.
     default: ""
+  github_token:
+    description: Token for downloads. Without one, GitHub limits their number.
+    default: ${{ github.token }}
 
 runs:
-  using: composite
-  steps:
-    - name: Install mise and tools
-      shell: bash
-      env:
-        # mise uses GITHUB_TOKEN. Without a token, GitHub limits the number of downloads.
-        GH_TOKEN: ${{ github.token }}
-        GITHUB_TOKEN: ${{ github.token }}
-        INSTALL_ARGS: ${{ inputs.install_args }}
-        # renovate: jdx/mise
-        MISE_VERSION: 2026.12.18
-      run: node "$GITHUB_ACTION_PATH/index.js"
+  using: node24
+  main: index.js

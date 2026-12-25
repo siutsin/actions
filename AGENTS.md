@@ -8,7 +8,10 @@
 
 ## Actions
 
-- Each action lives in `<name>/` with an `action.yaml`. Write logic in plain JavaScript without npm packages, with a `*.test.js` next to it. Tests must cover all lines, branches and functions. Do not add shell scripts.
+- Each action lives in `<name>/` with an `action.yaml`.
+- Write all logic in plain JavaScript without npm packages, with a `*.test.js` next to it. Tests must cover all lines, branches and functions.
+- Do not write logic in shell. A `run` step may only start the script, for example `node "$GITHUB_ACTION_PATH/index.js"`.
+- Use `using: node24` for an action, so that it does not depend on the Node.js version of the job. Use `using: composite` only if the action calls other actions.
 - Put code that several actions share in `lib/`. GitHub downloads the whole repository, so an action can import it.
 - Pass event data and inputs to scripts through `env`. Never put `${{ }}` inside `run`.
 - Document each action in its own `README.md`. In the root `README.md`, add only a row to the tables, in alphabetical order.
