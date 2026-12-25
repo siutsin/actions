@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import { runOnFakeRunner } from '../lib/fake-runner.js';
+
+const digest = 'sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a';
+
+function push(overrides) {
+  const env = {
+    IMAGE: 'ghcr.io/owner/repo/app',
+    VERSION: 'v1.2.3',
+    ARCHIVE: '/image.tar',
+    GITHUB_ACTOR: 'actor',
+    GH_TOKEN: 'fixture-password',
+    STATUS: '404',
+    ERROR: 'MANIFEST_UNKNOWN',
+    ...overrides,
+  };
+  return runOnFakeRunner(join(import.meta.dirname, 'push.js'), {
+    env,
+    setup(path) {
+      env.GITHUB_OUTPUT = path('output');
+      env.NODE_OPTIONS = `--require=${path('registry.cjs')}`;
+      writeFileSync(path('log'), '');
+      writeFileSync(
+        path('registry.cjs'),
+        `
+const { STATUS, ERROR, AUTH } = process.env;
+global.fetch = async (url, {headers}) => {
+  if (url.startsWith('https://ghcr.io/token?')) {
+    return Response.json({ token: AUTH ? '' : 'fixture-bearer' }, {status: Number(AUTH || 200)});
+  }
+  require('node:assert').equal(headers.Authorization, 'Bearer fixture-bearer');
+  require('node:assert').equal(url, 'https://ghcr.io/v2/owner/repo/app/manifests/v1.2.3');
+  return Response.json({errors: ERROR ? [{code: ERROR}] : undefined}, {status: Number(STATUS)});
+};
+`,
+      );
+      writeFileSync(
+        path('bin/skopeo'),
+        `#!${process.execPath}
+if (process.env.GH_TOKEN) process.exit(1);
+require('node:fs').appendFileSync('${path('log')}', process.argv.slice(2).join(' ') + '\\n');
+process.stdout.write('{}');
+`,
+        { mode: 0o755 },
+      );
+    },
+  });
+}
+
+for (const overrides of [
+  {},
+  { ERROR: 'NAME_UNKNOWN' },
+  { STATUS: '200', OVERWRITE: 'true', BUILD_TAG: 'v1.2.3-123-1' },
+]) {
+  test(`pushes by digest for ${JSON.stringify(overrides)}`, () => {
+    const { status, log, read, stderr } = push(overrides);
+    assert.equal(status, 0, stderr);
+    const output = read('output');
+    const config = output.split('\n')[0].slice(7);
+    assert.match(config, /^\/temp\/ghcr-\w+$/);
+    assert.equal(output, `config=${config}\ndigest=${digest}\n`);
+    assert.deepEqual(log, [
+      'inspect --raw oci-archive:/image.tar',
+      `copy --all --preserve-digests --authfile ${config}/config.json oci-archive:/image.tar docker://ghcr.io/owner/repo/app@${digest}`,
+    ]);
+  });
+}
+
+for (const [options, message] of [
+  [{ IMAGE: 'example.org/owner/app' }, /GHCR image/],
+  [{ VERSION: 'latest' }, /version tag/],
+  [{ BUILD_TAG: 'latest' }, /version-run/],
+  [{ BUILD_TAG: 'v1.2.3-other' }, /version-run/],
+  [{ BUILD_TAG: 'bad/tag' }, /version-run/],
+  [{ AUTH: '401' }, /authentication failed/],
+  [{ AUTH: '200' }, /did not return a token/],
+  [{ STATUS: '200' }, /already exists/],
+  [{ STATUS: '403', OVERWRITE: 'true' }, /HTTP 403/],
+  [{ ERROR: 'DENIED' }, /Unexpected GHCR/],
+  [{ ERROR: '' }, /Unexpected GHCR/],
+]) {
+  test(`rejects ${JSON.stringify(options)} before pushing`, () => {
+    const { status, stderr, log, read } = push(options);
+    assert.equal(status, 1);
+    assert.match(stderr, message);
+    assert.doesNotMatch(stderr, /fixture-password|fixture-bearer/);
+    assert.deepEqual(log, ['']);
+    assert.equal(read('output'), null);
+  });
+}
