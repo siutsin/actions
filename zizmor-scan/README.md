@@ -26,6 +26,8 @@ jobs:
 
 A public repository gets the findings in code scanning, as the check `zizmor`. A private one has no code scanning on a personal account, so the job fails on a high severity finding instead.
 
+The runner must be Linux on x64 or arm64, and have `gh`. GitHub-hosted Linux runners do. The action downloads zizmor from its GitHub release and checks the signature before it runs.
+
 ## Configuration
 
 zizmor reports 64-character commit ids as unpinned. If the calling repository has no zizmor configuration, the scan uses [`zizmor.yaml`](zizmor.yaml), which accepts any ref for `siutsin/actions/*`. All other actions still need a commit id.

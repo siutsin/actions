@@ -9,6 +9,17 @@
   "osvVulnerabilityAlerts": true,
   "vulnerabilityAlerts": { "enabled": true },
   "rebaseWhen": "behind-base-branch",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Renovate does not read the zizmor version in the action by default.",
+      "managerFilePatterns": ["/^zizmor-scan/action\\.yaml$/"],
+      "matchStrings": ["ZIZMOR_VERSION: (?<currentValue>\\S+)"],
+      "depNameTemplate": "zizmorcore/zizmor",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    }
+  ],
   "packageRules": [
     {
       "description": "Vulnerability fixes ship at once. The age wait stays for all other updates.",

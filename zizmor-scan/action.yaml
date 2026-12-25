@@ -14,17 +14,25 @@ runs:
       shell: bash
       run: cp "$GITHUB_ACTION_PATH/zizmor.yaml" .github/zizmor.yaml
 
-    - name: Install uv
-      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      with:
-        version: "0.14.0"
+    - name: Install zizmor
+      shell: bash
+      working-directory: ${{ runner.temp }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        ZIZMOR_VERSION: 1.33.1
+      run: |
+        file="zizmor-$(uname -m)-unknown-linux-gnu.tar.gz"
+        gh release download "v$ZIZMOR_VERSION" --repo zizmorcore/zizmor --pattern "$file" --clobber
+        gh attestation verify "$file" --repo zizmorcore/zizmor --source-ref "refs/tags/v$ZIZMOR_VERSION"
+        tar -xzf "$file" zizmor
 
     - name: Scan
       if: ${{ !github.event.repository.private }}
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
-      run: uvx zizmor==1.33.1 --strict-collection --format=sarif . > "$RUNNER_TEMP/zizmor.sarif"
+      run: |
+        "$RUNNER_TEMP/zizmor" --strict-collection --format=sarif . > "$RUNNER_TEMP/zizmor.sarif"
 
     - name: Upload to code scanning
       if: ${{ !github.event.repository.private }}
@@ -39,4 +47,5 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
-      run: uvx zizmor==1.33.1 --strict-collection --min-severity high .
+      run: |
+        "$RUNNER_TEMP/zizmor" --strict-collection --min-severity high .
