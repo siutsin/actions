@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
-import { shouldRun } from './should-run.js';
+import { parseBots, parseRoles, skipReason } from './skip-reason.js';
 
 const { env } = process;
 const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
@@ -12,16 +12,17 @@ const changedFiles = () =>
     .trim()
     .split('\n');
 
-const result = shouldRun({
+const allowedBots = parseBots(env.ALLOWED_BOTS);
+const reason = skipReason({
   eventName: env.GITHUB_EVENT_NAME,
   event,
-  actor: env.GITHUB_ACTOR,
-  owner: env.GITHUB_REPOSITORY_OWNER,
   repository: env.GITHUB_REPOSITORY,
   // For example me/repo/.github/workflows/claude.yaml@refs/pull/1/merge
   workflowPath: env.GITHUB_WORKFLOW_REF.replace(`${env.GITHUB_REPOSITORY}/`, '').split('@')[0],
+  allowedRoles: parseRoles(env.ALLOWED_ROLES),
+  allowedBots,
   changedFiles,
 });
 
-console.log(`should-run=${result}`);
-appendFileSync(env.GITHUB_OUTPUT, `should-run=${result}\n`);
+if (reason) console.log(`::notice title=Claude skipped::Claude did not run, because ${reason}.`);
+appendFileSync(env.GITHUB_OUTPUT, `should-run=${!reason}\nallowed-bots=${allowedBots}\n`);

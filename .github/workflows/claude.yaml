@@ -2,7 +2,7 @@ name: Claude Code
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
   pull_request_review:
     types: [submitted]
   pull_request_review_comment:
@@ -22,6 +22,8 @@ concurrency:
 
 jobs:
   claude-review:
+    # Only a PR run gets the name of the required check. A comment cannot replace its result.
+    name: ${{ github.event_name == 'pull_request' && 'claude-review' || 'claude-reply' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: automation
