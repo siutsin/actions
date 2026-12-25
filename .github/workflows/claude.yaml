@@ -106,6 +106,9 @@ jobs:
 
             If REQUEST is not empty, answer it with one `gh pr comment` and skip the rest.
 
+            Pass every `gh` comment or description through a quoted heredoc: `--body-file - <<'EOF'`.
+            The shell runs text in backticks inside double quotes, so it would be lost.
+
             If the PR description does not meaningfully describe the changes, update it.
             Keep the description short with bullet points summarising the changes.
 
