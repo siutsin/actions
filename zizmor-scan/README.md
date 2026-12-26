@@ -21,7 +21,7 @@ jobs:
       contents: read
       security-events: write
     steps:
-      - uses: siutsin/actions/zizmor-scan@<commit sha> # zizmor-scan/v1.1.0
+      - uses: siutsin/actions/zizmor-scan@<commit sha> # zizmor-scan/v1.2.0
 ```
 
 A public repository gets the findings in code scanning, as the check `zizmor`. A private one has no code scanning on a personal account, so the job fails on a high severity finding instead.
@@ -30,11 +30,12 @@ Run this action in its own job, because it uses the Node.js version of the job. 
 
 ## Inputs
 
-| Input               | Default               | Description                                                                      |
-|---------------------|-----------------------|----------------------------------------------------------------------------------|
-| `version`           | Version of the action | Version of zizmor, for example `1.33.1`                                          |
-| `strict_collection` | `true`                | Whether a file that zizmor cannot read fails the job. `false` only warns         |
-| `min_severity`      | `high`                | Lowest severity that fails the job in a private repository                       |
+| Input               | Default               | Description                                                                                                                                                |
+|---------------------|-----------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `version`           | Version of the action | Version of zizmor, for example `1.33.1`                                                                                                                    |
+| `strict_collection` | `true`                | Whether a file that zizmor cannot read fails the job. `false` only warns                                                                                   |
+| `code_scanning`     | `true`                | Whether a public repository uploads findings to code scanning. With `false`, the job fails on a finding instead, and needs no `security-events` permission |
+| `min_severity`      | `high`                | Lowest severity that fails the job without code scanning. `informational` includes all findings                                                            |
 
 ## Configuration
 

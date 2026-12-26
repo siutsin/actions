@@ -12,12 +12,12 @@ const downloads = [
 ];
 const defaultConfig = readFileSync(join(import.meta.dirname, 'zizmor.yaml'), 'utf8');
 
-const run = ({ isPrivate = false, end = 'exit 0', config, verified, env } = {}) =>
+const run = ({ upload = true, end = 'exit 0', config, verified, env } = {}) =>
   runOnFakeRunner(join(import.meta.dirname, 'index.js'), {
     verified,
     env: {
       ZIZMOR_VERSION: '1.2.3',
-      PRIVATE: String(isPrivate),
+      CODE_SCANNING: String(upload),
       STRICT_COLLECTION: 'true',
       MIN_SEVERITY: 'high',
       ...env,
@@ -31,22 +31,22 @@ const run = ({ isPrivate = false, end = 'exit 0', config, verified, env } = {}) 
     },
   });
 
-test('writes a report for a public repository', () => {
+test('writes a report for code scanning', () => {
   const { status, log, read } = run();
   assert.equal(status, 0);
   assert.deepEqual(log, [...downloads, 'zizmor --strict-collection --format=sarif .']);
   assert.equal(read('temp/zizmor.sarif'), 'report\n');
 });
 
-test('fails on a finding in a private repository', () => {
-  const { status, log, read } = run({ isPrivate: true, end: 'exit 14' });
+test('fails on a finding without code scanning', () => {
+  const { status, log, read } = run({ upload: false, end: 'exit 14' });
   assert.equal(status, 1);
   assert.deepEqual(log, [...downloads, 'zizmor --strict-collection --min-severity high .']);
   assert.equal(read('temp/zizmor.sarif'), null);
 });
 
 test('uses the settings of the caller', () => {
-  const { log } = run({ isPrivate: true, env: { VERSION: '1.0.0', STRICT_COLLECTION: 'false', MIN_SEVERITY: 'low' } });
+  const { log } = run({ upload: false, env: { VERSION: '1.0.0', STRICT_COLLECTION: 'false', MIN_SEVERITY: 'low' } });
   assert.match(log[0], /^gh release download v1\.0\.0 /);
   assert.equal(log.at(-1), 'zizmor --min-severity low .');
   assert.equal(run({ env: { STRICT_COLLECTION: '' } }).status, 1);

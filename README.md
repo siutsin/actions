@@ -2,16 +2,18 @@
 
 Reusable GitHub Actions.
 
-| Action                                           | Description                                                |
-|--------------------------------------------------|------------------------------------------------------------|
-| [`build-image`](build-image)                     | Builds and scans an OCI archive for amd64 and arm64        |
-| [`claude-review`](claude-review)                 | Reviews PRs with Claude and answers `@claude`              |
-| [`conventional-pr-title`](conventional-pr-title) | Fails if the PR title does not follow Conventional Commits |
-| [`delete-old-images`](delete-old-images)         | Deletes old GHCR images by age, count and tag              |
-| [`merge-release-pr`](merge-release-pr)           | Squashes a pending release PR after safety checks          |
-| [`publish-image`](publish-image)                 | Pushes, signs and tags an OCI archive in GHCR              |
-| [`setup-mise`](setup-mise)                       | Installs mise and the tools of the repository              |
-| [`zizmor-scan`](zizmor-scan)                     | Scans workflows and actions for security problems          |
+| Action                                           | Description                                                 |
+|--------------------------------------------------|-------------------------------------------------------------|
+| [`build-image`](build-image)                     | Builds and scans an OCI archive for amd64 and arm64         |
+| [`changed-files`](changed-files)                 | Checks if a push or PR changes files that match a pattern   |
+| [`claude-review`](claude-review)                 | Reviews PRs with Claude and answers `@claude`               |
+| [`conventional-pr-title`](conventional-pr-title) | Fails if the PR title does not follow Conventional Commits  |
+| [`create-pull-request`](create-pull-request)     | Commits changed files to a branch and opens or updates a PR |
+| [`delete-old-images`](delete-old-images)         | Deletes old GHCR images by age, count and tag               |
+| [`merge-release-pr`](merge-release-pr)           | Squashes a pending release PR after safety checks           |
+| [`publish-image`](publish-image)                 | Pushes, signs and tags an OCI archive in GHCR               |
+| [`setup-mise`](setup-mise)                       | Installs mise and the tools of the repository               |
+| [`zizmor-scan`](zizmor-scan)                     | Scans workflows and actions for security problems           |
 
 ## Versions
 
