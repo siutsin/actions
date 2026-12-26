@@ -1,0 +1,18 @@
+name: Changed files
+description: Check if a push or PR changes files that match a pattern.
+
+inputs:
+  files:
+    description: Patterns, one per line, such as **/*.go. A * matches inside a folder, and ** across folders.
+    required: true
+  github_token:
+    description: Token that can read the repository and its PRs.
+    default: ${{ github.token }}
+
+outputs:
+  matched:
+    description: true if a changed file matches, or if the changes are unknown. Otherwise false.
+
+runs:
+  using: node24
+  main: index.js

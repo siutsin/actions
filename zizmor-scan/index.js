@@ -21,9 +21,9 @@ const file = downloadRelease(
 execFileSync('tar', ['-xzf', file, '-C', env.RUNNER_TEMP, 'zizmor']);
 
 // Code scanning is not available on a private personal repository, so fail there instead of writing a report.
-const isPrivate = env.PRIVATE === 'true';
-const report = isPrivate ? 'inherit' : openSync(join(env.RUNNER_TEMP, 'zizmor.sarif'), 'w');
-const args = isPrivate ? ['--min-severity', env.MIN_SEVERITY] : ['--format=sarif'];
+const upload = env.CODE_SCANNING === 'true';
+const report = upload ? openSync(join(env.RUNNER_TEMP, 'zizmor.sarif'), 'w') : 'inherit';
+const args = upload ? ['--format=sarif'] : ['--min-severity', env.MIN_SEVERITY];
 execFileSync(join(env.RUNNER_TEMP, 'zizmor'), [...strict, ...args, '.'], {
   stdio: ['ignore', report, 'inherit'],
 });

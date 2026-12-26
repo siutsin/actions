@@ -1,0 +1,35 @@
+name: Create pull request
+description: Commit changed files to a branch, and create or update its PR.
+
+inputs:
+  branch:
+    description: Branch for the commit. The action owns it and replaces its content.
+    required: true
+  add_paths:
+    description: Files and folders to commit, one per line. The default is all changes.
+    default: .
+  commit_message:
+    description: Commit message.
+    required: true
+  title:
+    description: PR title.
+    required: true
+  body:
+    description: PR text.
+    default: ""
+  labels:
+    description: Labels to add, one per line.
+    default: ""
+  github_token:
+    description: Token that can write contents and PRs. PRs by the default token start no workflows.
+    default: ${{ github.token }}
+
+outputs:
+  number:
+    description: Number of the PR. Empty without changes.
+  operation:
+    description: One of created, updated, unchanged or none.
+
+runs:
+  using: node24
+  main: index.js
