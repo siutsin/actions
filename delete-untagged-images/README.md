@@ -19,9 +19,11 @@ Prevent concurrent writes. Use the same concurrency group for publication and cl
 
 ## Retention
 
-Only untagged versions older than 93 days qualify. The action reads every manifest by digest before it deletes anything. It compares the page sizes and links with the package version count. It stops on missing references, inconsistent data or failed requests.
+Only untagged versions whose last update was more than 93 days ago qualify. Each run selects at most 50 versions across all packages to limit API use. Large packages can still exhaust the API quota. The action reads every manifest by digest before it deletes anything. It compares the page sizes and links with the package version count. It stops on missing index children, inconsistent data or failed requests.
 
-Every index protects its children, including nested indexes, platform images, SBOMs and provenance. If cleanup deletes an index, its children can qualify on a later run. The action keeps both ends of OCI subject references and protects digests named by `sha256-<digest>` tags and their suffixes.
+Every index protects its children, including nested indexes, platform images, SBOMs and provenance. If cleanup deletes an index, its children can qualify on a later run. The action keeps both ends of OCI subject references and protects digests named by `sha256-<digest>` tags and their suffixes. An orphaned signature or attestation stays even if its target is absent.
+
+Unlike the previous action, this policy can keep an untagged image indefinitely if a signature or attestation refers to it. This includes images with provenance from `publish-image`.
 
 ## Changes from [ghcr-cleanup-action v1.3.0](https://github.com/dataaxiom/ghcr-cleanup-action/blob/v1.3.0/README.md)
 

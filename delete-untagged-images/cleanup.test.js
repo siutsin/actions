@@ -27,10 +27,12 @@ function registry(t) {
     const body = JSON.stringify({ ...image, annotations: { id: String(id) }, ...doc });
     const digest = `sha256:${createHash('sha256').update(body).digest('hex')}`;
     docs.set(digest, body);
+    const date = new Date(now - age * 86400000).toISOString().replace('.000', '');
     rows.push({
       id,
       name: digest,
-      created_at: new Date(now - age * 86400000).toISOString().replace('.000', ''),
+      created_at: date,
+      updated_at: date,
       metadata: { container: { tags } },
     });
     return { digest };
@@ -63,14 +65,17 @@ function registry(t) {
   return state;
 }
 test('entry point only reports candidates in dry run', async (t) => {
-  const { add, logs, deletes } = registry(t);
+  const { add, logs, deletes, rows } = registry(t);
   add();
   add({}, [], 93);
   add({}, [], 1);
+  add();
+  rows[3].updated_at = rows[2].updated_at;
   await import('./index.js');
   assert.match(logs[0], /would delete/);
   assert.match(logs[1], /within age limit/);
   assert.match(logs[2], /within age limit/);
+  assert.match(logs[3], /within age limit/);
   assert.deepEqual(deletes, []);
 });
 test('protect nested platforms, SBOM, provenance, subjects and digest tags across pages', async (t) => {
@@ -115,6 +120,8 @@ for (const [name, setup] of Object.entries({
   invalidId: (s) => (s.rows[0].id = '1'),
   missingTags: (s) => (s.rows[0].metadata.container.tags = null),
   date: (s) => (s.rows[0].created_at = '2025-02-30T00:00:00Z'),
+  backwards: (s) => (s.rows[0].updated_at = '2000-01-01T00:00:00Z'),
+  badSubject: (s) => s.add({ subject: {} }),
   missingToken: (s) => (s.token = 0),
   emptyToken: (s) => (s.token = ''),
   wrongDigest: (s) => s.docs.clear(),
@@ -152,4 +159,20 @@ test('stop on unexpected delete response', async (t) => {
   state.status = 202;
   await assert.rejects(cleanup('images/demo', 'true'), /202/);
   assert.equal(state.deletes.length, 1);
+});
+
+test('keep orphaned signatures and subjects without blocking other versions', async (t) => {
+  const { add, deletes } = registry(t);
+  add({}, [`sha256-${'b'.repeat(64)}.sig`]);
+  add({ subject: image.config });
+  add();
+  await cleanup('images/demo', 'true');
+  assert.deepEqual(deletes, ['https://api.github.com/users/owner/packages/container/images%2Fdemo/versions/3']);
+});
+test('limit the plan to 50 deletions', async (t) => {
+  const { add, deletes, logs } = registry(t);
+  for (let i = 0; i < 51; i++) add();
+  await cleanup('images/demo', 'true');
+  assert.equal(deletes.length, 50);
+  assert.match(logs[50], /keep: 50 deletions/);
 });

@@ -16,6 +16,12 @@ async function request(url, authorization, accept = 'application/vnd.github+json
   return response;
 }
 
+function timestamp(value) {
+  const time = Date.parse(value);
+  assert.equal(new Date(time).toISOString(), value.replace(/Z$/, '.000Z'), 'Invalid version date.');
+  return time;
+}
+
 async function inventory(url) {
   const { version_count: count, name: pkg, package_type: type } = await (await request(url, github)).json();
   assert.equal(type, 'container');
@@ -32,7 +38,7 @@ async function inventory(url) {
       versions.size + rows.length < count,
       'Inconsistent pagination.',
     );
-    for (const { id, name, created_at, metadata } of rows) {
+    for (const { id, name, created_at, updated_at, metadata } of rows) {
       assert(Number.isSafeInteger(id) && id > 0 && !ids.has(id), 'Invalid version ID.');
       ids.add(id);
       assert.match(name, /^sha256:[a-f0-9]{64}$/);
@@ -40,9 +46,9 @@ async function inventory(url) {
       const { tags } = metadata.container;
       assert(Array.isArray(tags), 'Missing tags.');
       for (const tag of tags) assert.match(tag, /^[\w][\w.-]{0,127}$/);
-      const created = Date.parse(created_at);
-      assert.equal(new Date(created).toISOString(), created_at.replace(/Z$/, '.000Z'), 'Invalid creation date.');
-      versions.set(name, { id, created, tags });
+      const updated = timestamp(updated_at);
+      assert(updated >= timestamp(created_at), 'Update predates creation.');
+      versions.set(name, { id, updated, tags });
     }
   }
   return versions;
@@ -63,12 +69,15 @@ async function inspect(pkg, versions, cutoff) {
     assert(versions.has(name), 'Missing referenced version.');
     reasons.set(name, reason);
   }
-  for (const [name, { created, tags }] of versions) {
-    if (created >= cutoff) keep(name, 'within age limit');
+  for (const [name, { updated, tags }] of versions) {
+    if (updated >= cutoff) keep(name, 'within age limit');
     if (tags.length) keep(name, 'tagged');
     for (const tag of tags) {
       const match = /^sha256-([a-f0-9]{64})(?:\.|$)/.exec(tag);
-      if (match) keep(`sha256:${match[1]}`, 'digest tag');
+      if (match) {
+        const target = `sha256:${match[1]}`;
+        if (versions.has(target)) keep(target, 'digest tag');
+      }
     }
     const response = await request(
       `https://ghcr.io/v2/${registry}/manifests/${name}`,
@@ -91,7 +100,8 @@ async function inspect(pkg, versions, cutoff) {
       assert.match(doc.config.digest, /^sha256:[a-f0-9]{64}$/);
     }
     if (doc.subject !== undefined) {
-      keep(doc.subject.digest, `subject of ${name}`);
+      assert.match(doc.subject.digest, /^sha256:[a-f0-9]{64}$/);
+      if (versions.has(doc.subject.digest)) keep(doc.subject.digest, `subject of ${name}`);
       keep(name, `refers to ${doc.subject.digest}`);
     }
   }
@@ -113,8 +123,11 @@ export async function cleanup(packages, remove) {
   }
   for (const { url, versions } of plans)
     assert.deepEqual(await inventory(url), versions, 'Package changed during inspection.');
+  // Bound the cost of reading every page again before each deletion.
+  let remaining = 50;
   for (const { pkg, versions, reasons } of plans) {
     for (const [name, { id }] of versions) {
+      if (!reasons.has(name) && remaining-- <= 0) reasons.set(name, '50 deletions per run');
       const reason = reasons.get(name);
       console.log(`${pkg} ${id} ${name} ${reason ? `keep: ${reason}` : 'would delete: old and untagged'}`);
     }
