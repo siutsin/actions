@@ -39,7 +39,7 @@ jobs:
       pull-requests: write
       id-token: write
     steps:
-      - uses: siutsin/actions/claude-review@<commit sha> # claude-review/v1.1.0
+      - uses: siutsin/actions/claude-review@<commit sha> # claude-review/v1.2.0
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 ```
@@ -60,6 +60,9 @@ For PR reviews only, remove the other events.
 | `max_turns`               | `30`                          | Most turns per run. Empty sets no limit, so only the timeout of the job applies                                 |
 | `review_drafts`           | `false`                       | Whether to review draft PRs                                                                                     |
 | `skip_files`              | `lock files, generated files` | Files that Claude does not review                                                                               |
+| `skip_if_changed`         | None                          | Skip a PR that changes one of these files: a comma-separated list of names, for any folder, or paths            |
+| `inline_comments`         | `true`                        | Whether to post each issue as an inline comment. With `false`, the summary has all issues                       |
+| `summary`                 | `always`                      | When to post a summary: `always`, `issues` (only if there are issues) or `never`                                |
 | `instructions`            | None                          | Extra review instructions for this repository                                                                   |
 
 In a repository of an organisation, nobody has the role `OWNER`. Use `MEMBER` there.
@@ -82,5 +85,6 @@ The check passes and a notice gives the reason if:
 - A bot that is not allowed started the run, for example with a push.
 - The PR comes from a fork, or is a draft and `review_drafts` is not `true`.
 - The PR changes the workflow that calls this action. Claude refuses to run until that workflow is on the default branch.
+- The PR changes a file in `skip_if_changed`. A renamed file counts with both names.
 
 To skip more, add an `if:` to the step and not to the job. To make the check required, use the name `claude-review` and do not add a `paths` filter, because a workflow that does not start blocks the PR.

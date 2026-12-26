@@ -4,7 +4,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { parseBots, parseRoles, skipReason } from './skip-reason.js';
+import { parseBots, parseRoles, reporting, skipReason } from './skip-reason.js';
 
 const workflowPath = '.github/workflows/claude.yaml';
 const user = { type: 'User', login: 'me' };
@@ -63,6 +63,15 @@ const cases = [
   ['draft if allowed', null, 'pull_request', pr({ draft: true }), { drafts: true }],
   ['changed calling workflow', /changes \.github/, 'pull_request', pr(), { files: ['README.md', workflowPath] }],
   ['similar file name', null, 'pull_request', pr(), { files: [`${workflowPath}.bak`] }],
+  [
+    'listed file name in a folder',
+    /changes a\/AGENTS\.md/,
+    'pull_request',
+    pr(),
+    { files: ['a/AGENTS.md'], stop: ['AGENTS.md'] },
+  ],
+  ['listed path', /changes a\/b/, 'pull_request', pr(), { files: ['a/b'], stop: ['a/b'] }],
+  ['listed path in another folder', null, 'pull_request', pr(), { files: ['c/a/b'], stop: ['a/b'] }],
   ['owner comment', null, 'pull_request_review_comment', { sender: user, comment: by('OWNER', '@Claude why?') }],
   [
     'comment without mention',
@@ -90,7 +99,7 @@ for (const [
   want,
   eventName,
   event,
-  { files = ['README.md'], roles = ['OWNER'], bots = [], drafts } = {},
+  { files = ['README.md'], roles = ['OWNER'], bots = [], drafts, stop = [] } = {},
 ] of cases) {
   test(name, () => {
     const got = skipReason({
@@ -101,6 +110,7 @@ for (const [
       allowedRoles: roles,
       allowedBots: bots,
       reviewDrafts: drafts,
+      skipIfChanged: stop,
       changedFiles: () => files,
     });
     if (want) assert.match(got ?? 'null', want);
@@ -136,6 +146,9 @@ function runIndex(files, env = {}, event = pr()) {
         PATH: `${dir}:${process.env.PATH}`,
         ALLOWED_BOTS: '',
         ALLOWED_ROLES: 'OWNER',
+        INLINE_COMMENTS: 'true',
+        SKIP_IF_CHANGED: '',
+        SUMMARY: 'always',
         GITHUB_EVENT_NAME: 'pull_request',
         GITHUB_EVENT_PATH: join(dir, 'event.json'),
         GITHUB_OUTPUT: join(dir, 'output'),
@@ -144,12 +157,30 @@ function runIndex(files, env = {}, event = pr()) {
         ...env,
       },
     });
-    return { status, stdout, output: readFileSync(join(dir, 'output'), 'utf8') };
+    return { status, stdout, output: readFileSync(join(dir, 'output'), 'utf8').replace(/reporting=Post .*\n/, '') };
   } finally {
     rmSync(dir, { recursive: true });
   }
 }
 
+test('tells Claude what to post', () => {
+  assert.match(reporting('always', 'true'), /inline comment.*summary.*even if/);
+  assert.match(reporting('issues', 'true'), /inline comment.*summary.*post nothing/);
+  assert.match(reporting('never', 'true'), /inline comment.*Do not post a summary/);
+  assert.doesNotMatch(reporting('always', 'false') + reporting('issues', 'false'), /inline/);
+});
+for (const args of [
+  ['never', 'false'],
+  ['', 'true'],
+  ['always', 'yes'],
+  ['toString', 'true'],
+]) {
+  test(`rejects the settings ${args}`, () => assert.throws(() => reporting(...args), /summary must be/));
+}
+
+test('index reads the files that stop a review', () => {
+  assert.match(runIndex('a/AGENTS.md', { SKIP_IF_CHANGED: 'AGENTS.md, go.mod' }).output, /should-run=false/);
+});
 test('index lets Claude run', () => {
   assert.deepEqual(runIndex('README.md'), { status: 0, stdout: '', output: 'should-run=true\nallowed-bots=\n' });
 });
