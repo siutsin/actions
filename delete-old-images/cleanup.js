@@ -57,8 +57,8 @@ async function inventory(url) {
   return versions;
 }
 
-// Reads every manifest and returns the digests it refers to.
-async function inspect(pkg, versions) {
+// Reads every manifest and returns the digests it refers to. A ghost is an index without any of its parts.
+async function inspect(pkg, versions, missingParts) {
   const registry = `${owner}/${pkg}`;
   const basic = Buffer.from(`${process.env.GITHUB_ACTOR}:${process.env.INPUT_GITHUB_TOKEN}`).toString('base64');
   const auth = await request(
@@ -81,10 +81,16 @@ async function inspect(pkg, versions) {
     assert.equal(doc.schemaVersion, 2);
     const { mediaType = response.headers.get('content-type')?.split(';')[0].trim() } = doc;
     let children = [];
+    let ghost = false;
     if (indexes.includes(mediaType)) {
       assert(Array.isArray(doc.manifests) && doc.manifests.length > 0, 'Invalid index.');
-      children = doc.manifests.map(({ digest }) => digest);
-      for (const child of children) assert(versions.has(child), 'Missing referenced version.');
+      const listed = doc.manifests.map(({ digest }) => digest);
+      for (const child of listed) assert.match(child, /^sha256:[a-f0-9]{64}$/);
+      children = listed.filter((child) => versions.has(child));
+      ghost = !children.length;
+      const missing = listed.length - children.length;
+      assert(!missing || missingParts !== 'stop', 'Missing referenced version.');
+      if (missing) console.log(`::warning::${pkg} ${name} lacks ${missing} of ${listed.length} parts`);
     } else {
       assert(
         images.includes(mediaType) && Array.isArray(doc.layers) && doc.manifests === undefined,
@@ -93,7 +99,7 @@ async function inspect(pkg, versions) {
       assert.match(doc.config.digest, /^sha256:[a-f0-9]{64}$/);
     }
     if (doc.subject !== undefined) assert.match(doc.subject.digest, /^sha256:[a-f0-9]{64}$/);
-    manifests.set(name, { children, subject: doc.subject?.digest });
+    manifests.set(name, { children, ghost, subject: doc.subject?.digest });
   }
   return manifests;
 }
@@ -104,7 +110,12 @@ export async function cleanup(env) {
   for (const pkg of options.packages) {
     const url = `https://api.github.com/users/${owner}/packages/container/${encodeURIComponent(pkg)}`;
     const versions = await inventory(url);
-    plans.push({ pkg, url, versions, ...decide(versions, await inspect(pkg, versions), options) });
+    plans.push({
+      pkg,
+      url,
+      versions,
+      ...decide(versions, await inspect(pkg, versions, options.missingParts), options),
+    });
   }
   for (const { url, versions } of plans)
     assert.deepEqual(await inventory(url), versions, 'Package changed during inspection.');
