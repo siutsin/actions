@@ -3,15 +3,15 @@ import { basename } from 'node:path/posix';
 // What Claude is told about its comments, for each value of summary, with and without inline comments.
 const REPORTS = {
   always: {
-    true: 'Post each issue as an inline comment, with `confirmed: true`. Then post one summary with `gh pr comment`, even if you found no issue.',
+    true: 'Post each issue with the tool `mcp__github_inline_comment__create_inline_comment`, with `confirmed: true`. Then post one summary with `gh pr comment`, even if you found no issue.',
     false: 'Post all issues, with file and line, in one `gh pr comment`, even if you found no issue.',
   },
   issues: {
-    true: 'Post each issue as an inline comment, with `confirmed: true`. Then post one summary with `gh pr comment`. If you found no issue, post nothing.',
+    true: 'Post each issue with the tool `mcp__github_inline_comment__create_inline_comment`, with `confirmed: true`. Then post one summary with `gh pr comment`. If you found no issue, post nothing.',
     false: 'Post all issues, with file and line, in one `gh pr comment`. If you found no issue, post nothing.',
   },
   never: {
-    true: 'Post each issue as an inline comment, with `confirmed: true`. Do not post a summary. If you found no issue, post nothing.',
+    true: 'Post each issue with the tool `mcp__github_inline_comment__create_inline_comment`, with `confirmed: true`. Do not post a summary. If you found no issue, post nothing.',
   },
 };
 

@@ -76,7 +76,8 @@ runs:
           ${{ inputs.effort && format('--effort {0}', inputs.effort) }}
           ${{ inputs.max_turns && format('--max-turns {0}', inputs.max_turns) }}
           ${{ inputs.inline_comments == 'true' && '--allowedTools "mcp__github_inline_comment__create_inline_comment"' || '' }}
-          --allowedTools "Bash(gh pr comment:*),Bash(gh pr view:*),Bash(gh pr diff:*)"
+          ${{ (inputs.summary != 'never' || github.event_name != 'pull_request') && '--allowedTools "Bash(gh pr comment:*)"' || '' }}
+          --allowedTools "Bash(gh pr view:*),Bash(gh pr diff:*)"
         prompt: |
           REPO: ${{ github.repository }}
           PR NUMBER: ${{ github.event.pull_request.number }}

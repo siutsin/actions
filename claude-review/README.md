@@ -39,7 +39,7 @@ jobs:
       pull-requests: write
       id-token: write
     steps:
-      - uses: siutsin/actions/claude-review@<commit sha> # claude-review/v1.2.0
+      - uses: siutsin/actions/claude-review@<commit sha> # claude-review/v1.2.1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 ```
