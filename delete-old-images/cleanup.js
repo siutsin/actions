@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { parseInputs } from './inputs.js';
+import { decide } from './retention.js';
 
 const indexes = [
   'application/vnd.oci.image.index.v1+json',
@@ -46,15 +48,17 @@ async function inventory(url) {
       const { tags } = metadata.container;
       assert(Array.isArray(tags), 'Missing tags.');
       for (const tag of tags) assert.match(tag, /^[\w][\w.-]{0,127}$/);
+      const created = timestamp(created_at);
       const updated = timestamp(updated_at);
-      assert(updated >= timestamp(created_at), 'Update predates creation.');
-      versions.set(name, { id, updated, tags });
+      assert(updated >= created, 'Update predates creation.');
+      versions.set(name, { id, created, updated, tags });
     }
   }
   return versions;
 }
 
-async function inspect(pkg, versions, cutoff) {
+// Reads every manifest and returns the digests it refers to.
+async function inspect(pkg, versions) {
   const registry = `${owner}/${pkg}`;
   const basic = Buffer.from(`${process.env.GITHUB_ACTOR}:${process.env.INPUT_GITHUB_TOKEN}`).toString('base64');
   const auth = await request(
@@ -64,21 +68,8 @@ async function inspect(pkg, versions, cutoff) {
   );
   const { token } = await auth.json();
   assert(typeof token === 'string' && /^\S+$/.test(token), 'Invalid registry token.');
-  const reasons = new Map();
-  function keep(name, reason) {
-    assert(versions.has(name), 'Missing referenced version.');
-    reasons.set(name, reason);
-  }
-  for (const [name, { updated, tags }] of versions) {
-    if (updated >= cutoff) keep(name, 'within age limit');
-    if (tags.length) keep(name, 'tagged');
-    for (const tag of tags) {
-      const match = /^sha256-([a-f0-9]{64})(?:\.|$)/.exec(tag);
-      if (match) {
-        const target = `sha256:${match[1]}`;
-        if (versions.has(target)) keep(target, 'digest tag');
-      }
-    }
+  const manifests = new Map();
+  for (const name of versions.keys()) {
     const response = await request(
       `https://ghcr.io/v2/${registry}/manifests/${name}`,
       `Bearer ${token}`,
@@ -89,10 +80,11 @@ async function inspect(pkg, versions, cutoff) {
     const doc = JSON.parse(body);
     assert.equal(doc.schemaVersion, 2);
     const { mediaType = response.headers.get('content-type')?.split(';')[0].trim() } = doc;
+    let children = [];
     if (indexes.includes(mediaType)) {
       assert(Array.isArray(doc.manifests) && doc.manifests.length > 0, 'Invalid index.');
-      // Keep children until a later run so a failed deletion cannot break an index.
-      for (const child of doc.manifests) keep(child.digest, `child of ${name}`);
+      children = doc.manifests.map(({ digest }) => digest);
+      for (const child of children) assert(versions.has(child), 'Missing referenced version.');
     } else {
       assert(
         images.includes(mediaType) && Array.isArray(doc.layers) && doc.manifests === undefined,
@@ -100,48 +92,57 @@ async function inspect(pkg, versions, cutoff) {
       );
       assert.match(doc.config.digest, /^sha256:[a-f0-9]{64}$/);
     }
-    if (doc.subject !== undefined) {
-      assert.match(doc.subject.digest, /^sha256:[a-f0-9]{64}$/);
-      if (versions.has(doc.subject.digest)) keep(doc.subject.digest, `subject of ${name}`);
-      keep(name, `refers to ${doc.subject.digest}`);
-    }
+    if (doc.subject !== undefined) assert.match(doc.subject.digest, /^sha256:[a-f0-9]{64}$/);
+    manifests.set(name, { children, subject: doc.subject?.digest });
   }
-  return reasons;
+  return manifests;
 }
 
-export async function cleanup(packages, remove) {
-  assert(['true', 'false'].includes(remove), 'Invalid delete input.');
-  const names = packages.split(',');
-  assert.equal(new Set(names).size, names.length, 'Duplicate package.');
+export async function cleanup(env) {
+  const options = parseInputs(env);
   const plans = [];
-  const cutoff = Date.now() - 93 * 86400000;
-  for (const pkg of names) {
-    assert.match(pkg, /^[a-z0-9]+(?:[._/-][a-z0-9]+)*$/);
+  for (const pkg of options.packages) {
     const url = `https://api.github.com/users/${owner}/packages/container/${encodeURIComponent(pkg)}`;
     const versions = await inventory(url);
-    const reasons = await inspect(pkg, versions, cutoff);
-    plans.push({ pkg, url, versions, reasons });
+    plans.push({ pkg, url, versions, ...decide(versions, await inspect(pkg, versions), options) });
   }
   for (const { url, versions } of plans)
     assert.deepEqual(await inventory(url), versions, 'Package changed during inspection.');
-  // Bound the cost of reading every page again before each deletion.
-  let remaining = 50;
-  for (const { pkg, versions, reasons } of plans) {
-    for (const [name, { id }] of versions) {
-      if (!reasons.has(name) && remaining-- <= 0) reasons.set(name, '50 deletions per run');
-      const reason = reasons.get(name);
-      console.log(`${pkg} ${id} ${name} ${reason ? `keep: ${reason}` : 'would delete: old and untagged'}`);
-    }
-  }
-  if (remove === 'true') {
-    for (const { url, versions, reasons } of plans) {
-      for (const [name, { id }] of versions) {
-        if (reasons.has(name)) continue;
-        assert.deepEqual(await inventory(url), versions, 'Package changed before deletion.');
-        await request(`${url}/versions/${id}`, github, 'application/vnd.github+json', 'DELETE');
-        versions.delete(name);
-        console.log(`Deleted ${url}/versions/${id}`);
+
+  // Every deletion reads the full version list again, so the limit also bounds the API use.
+  let space = options.maxDeletions;
+  let full = false;
+  for (const plan of plans) {
+    const { pkg, versions, reasons, groups } = plan;
+    plan.selected = new Set();
+    for (const group of groups) {
+      // Do not split an image between two runs, unless it alone is larger than the limit.
+      if (full || (group.length > space && space < options.maxDeletions)) full = true;
+      else {
+        full = group.length > space;
+        for (const name of group.slice(0, space)) plan.selected.add(name);
+        space -= Math.min(space, group.length);
       }
+    }
+    const candidates = new Set(groups.flat());
+    for (const [name, { id, tags }] of versions) {
+      const limited = candidates.has(name) && !plan.selected.has(name);
+      const action = plan.selected.has(name) ? (options.remove ? 'delete' : 'would delete') : 'keep';
+      const reason = limited ? `limit of ${options.maxDeletions} deletions, ${reasons.get(name)}` : reasons.get(name);
+      console.log(`${pkg} ${id} ${name} [${tags}] ${action}: ${reason}`);
+    }
+    const count = plan.selected.size;
+    const limit = candidates.size > count ? 'yes' : 'no';
+    console.log(`${pkg}: ${versions.size - count} kept, ${count} to delete, limit reached: ${limit}`);
+  }
+  if (!options.remove) return;
+  for (const { url, versions, selected } of plans) {
+    for (const name of selected) {
+      const { id } = versions.get(name);
+      assert.deepEqual(await inventory(url), versions, 'Package changed before deletion.');
+      await request(`${url}/versions/${id}`, github, 'application/vnd.github+json', 'DELETE');
+      versions.delete(name);
+      console.log(`Deleted ${url}/versions/${id}`);
     }
   }
 }
