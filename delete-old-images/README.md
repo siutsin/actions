@@ -78,6 +78,8 @@ The action deletes a version only if no reason to keep it is left. It keeps a ve
 - Is a signature or attestation without an image, if `delete_orphaned` is `false`.
 - Belongs to an image that stays. This covers platform images, SBOMs, provenance, signatures and attestations.
 
+With `missing_parts: delete`, the action still deletes an old image without any part, unless `keep_tags` protects it or an image that stays needs it.
+
 Signatures and attestations follow their image, and do not keep it. Tags such as `sha256-<digest>` mark them, so they do not count as image tags. If their image no longer exists, they count as untagged, unless `delete_orphaned` is `false`.
 
 ## Safety
