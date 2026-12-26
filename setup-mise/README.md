@@ -9,7 +9,7 @@ Installs [mise](https://mise.jdx.dev) and the tools in the `mise.toml` of the re
       - uses: actions/checkout@<commit sha> # v7.0.1
         with:
           persist-credentials: false
-      - uses: siutsin/actions/setup-mise@<commit sha> # setup-mise/v1.0.0
+      - uses: siutsin/actions/setup-mise@<commit sha> # setup-mise/v1.1.0
       - run: make test
 ```
 
