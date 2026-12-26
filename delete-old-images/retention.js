@@ -39,7 +39,7 @@ export function decide(versions, manifests, options) {
   const onlyOld = keepTaggedFrom === 'old';
   const newest = names
     .filter((name) => tagged(name) && ![...owners.get(name)].some(tagged))
-    .filter((name) => !onlyOld || !(young(name) || guarded(name) || ghost(name)))
+    .filter((name) => (young(name) || guarded(name) ? !onlyOld : !ghost(name)))
     .sort(by(onlyOld ? 'updated' : 'created'))
     .reverse()
     .slice(0, keepTagged);

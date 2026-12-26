@@ -227,6 +227,17 @@ test('keep_tagged_from old counts only unprotected images past the age limit, by
   assert.match(logs[0], /keep: one of the 2 newest old tagged images/);
 });
 
+for (const from of ['all', 'old']) {
+  test(`an image without parts does not use a place of keep_tagged from ${from}`, async (t) => {
+    const { add, deleted } = registry(t);
+    add({}, ['v1'], 300);
+    add({}, ['v2'], 200);
+    add({ ...index, manifests: [image.config] }, ['v3']);
+    await run({ INPUT_KEEP_TAGGED: '1', INPUT_KEEP_TAGGED_FROM: from, INPUT_MISSING_PARTS: 'delete' });
+    assert.deepEqual(deleted(), [1, 3]);
+  });
+}
+
 test('empty keep_tags protects no tag, and empty max_deletions sets no limit', async (t) => {
   const { add, deleted } = registry(t);
   for (let i = 0; i < 60; i++) add();
