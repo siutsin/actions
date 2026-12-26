@@ -27,25 +27,28 @@ git(['read-tree', 'HEAD'], index);
 git(['add', '--all', '--', ...lines(env.INPUT_ADD_PATHS)], index);
 const tree = git(['write-tree'], index);
 
+// Git reads the token from the environment, so that it is not in the arguments or on the disk.
+// The empty value first removes the header that actions/checkout may have stored.
+const header = `http.${env.GITHUB_SERVER_URL}/.extraheader`;
+const remote = {
+  GIT_CONFIG_COUNT: '2',
+  GIT_CONFIG_KEY_0: header,
+  GIT_CONFIG_VALUE_0: '',
+  GIT_CONFIG_KEY_1: header,
+  GIT_CONFIG_VALUE_1: `AUTHORIZATION: basic ${auth}`,
+};
+const url = `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}`;
+const ref = `refs/heads/${branch}`;
+const [old] = git(['ls-remote', url, ref], remote).split('\t');
+// The lease fails if somebody else changed the branch in the meantime.
+const push = (source) => git(['push', '--quiet', `--force-with-lease=${ref}:${old}`, url, `${source}:${ref}`], remote);
+
 function finish(operation, number = '') {
   console.log(`${operation} ${number}`);
   appendFileSync(env.GITHUB_OUTPUT, `operation=${operation}\nnumber=${number}\n`);
 }
 
 function publish() {
-  // Git reads the token from the environment, so that it is not in the arguments or on the disk.
-  // The empty value first removes the header that actions/checkout may have stored.
-  const header = `http.${env.GITHUB_SERVER_URL}/.extraheader`;
-  const remote = {
-    GIT_CONFIG_COUNT: '2',
-    GIT_CONFIG_KEY_0: header,
-    GIT_CONFIG_VALUE_0: '',
-    GIT_CONFIG_KEY_1: header,
-    GIT_CONFIG_VALUE_1: `AUTHORIZATION: basic ${auth}`,
-  };
-  const url = `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}`;
-  const ref = `refs/heads/${branch}`;
-  const [old] = git(['ls-remote', url, ref], remote).split('\t');
   if (old) git(['fetch', '--quiet', '--no-tags', '--depth=1', url, old], remote);
   const pushed = !old || git(['rev-parse', `${old}^{tree}`]) !== tree;
   if (pushed) {
@@ -55,8 +58,7 @@ function publish() {
       GIT_COMMITTER_NAME: 'github-actions[bot]',
       GIT_COMMITTER_EMAIL: '41898282+github-actions[bot]@users.noreply.github.com',
     });
-    // The lease fails if somebody else changed the branch in the meantime.
-    git(['push', '--quiet', `--force-with-lease=${ref}:${old}`, url, `${commit}:${ref}`], remote);
+    push(commit);
   }
 
   const input = (body) => (body ? ['--input', '-'] : []);
@@ -80,5 +82,9 @@ function publish() {
   finish(open ? (pushed ? 'updated' : 'unchanged') : 'created', number);
 }
 
-if (tree === git(['rev-parse', 'HEAD^{tree}'])) finish('none');
-else publish();
+if (tree !== git(['rev-parse', 'HEAD^{tree}'])) publish();
+else if (old) {
+  // GitHub closes the PR of a deleted branch, so nobody can merge an outdated change.
+  push('');
+  finish('closed');
+} else finish('none');

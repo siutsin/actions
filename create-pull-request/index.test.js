@@ -104,6 +104,13 @@ test('does nothing without changes', () => {
   assert.equal(git('ls-remote', 'origin', 'auto/x'), '');
 });
 
+test('deletes an outdated branch without changes, which closes its PR', () => {
+  const { status, stderr, read, git } = run({ prepare: ({ git }) => git('push', '--quiet', 'origin', 'HEAD:auto/x') });
+  assert.equal(status, 0, stderr);
+  assert.equal(read('output'), 'operation=closed\nnumber=\n');
+  assert.equal(git('ls-remote', 'origin', 'auto/x'), '');
+});
+
 test('replaces an old branch and updates its PR', () => {
   const { status, stderr, log, read, git } = run({
     change: edit,

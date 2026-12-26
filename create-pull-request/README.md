@@ -43,14 +43,15 @@ A PR by the default token starts no other workflows, so required checks do not r
 
 ## Outputs
 
-| Output      | Description                               |
-|-------------|-------------------------------------------|
-| `number`    | Number of the PR. Empty without changes   |
-| `operation` | `created`, `updated`, `unchanged`, `none` |
+| Output      | Description                                           |
+|-------------|-------------------------------------------------------|
+| `number`    | Number of the PR. Empty without changes               |
+| `operation` | `created`, `updated`, `unchanged`, `closed` or `none` |
 
 - `created`: the action opened a new PR.
 - `updated`: a PR was open, and its branch got a new commit.
 - `unchanged`: a PR was open, and its branch already had the same files. The action only sets the title, text and labels again.
-- `none`: the job changed none of the given files. The action does not touch a branch or PR.
+- `closed`: the job changed none of the given files, but the branch was there from an earlier run. The action deleted it, and GitHub closes its PR.
+- `none`: the job changed none of the given files, and there was no such branch.
 
 The commit has the user who started the run as its author, and `github-actions[bot]` as its committer. It is not signed. The action leaves the files, index and branch of the job as they are.

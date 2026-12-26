@@ -28,7 +28,7 @@ outputs:
   number:
     description: Number of the PR. Empty without changes.
   operation:
-    description: One of created, updated, unchanged or none.
+    description: One of created, updated, unchanged, closed or none.
 
 runs:
   using: node24
