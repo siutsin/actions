@@ -101,8 +101,8 @@ test('uses all other settings', () => {
   ]);
 });
 
-test('only reports without fail_severity', () => {
-  const { status, log } = run({ INPUT_FAIL_SEVERITY: '' });
+test('only reports with fail_severity none', () => {
+  const { status, log } = run({ INPUT_FAIL_SEVERITY: 'none' });
   assert.equal(status, 0);
   assert(!log.some((line) => line.includes('--exit-code')));
 });

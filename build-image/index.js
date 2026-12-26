@@ -64,7 +64,7 @@ for (const platform of platforms) {
   run('skopeo', ...override, 'copy', `oci-archive:${archive}`, `oci:${layout}`);
   const scan = ['image', '--input', layout, '--scanners', env.INPUT_SCANNERS];
   run('trivy', ...scan, ...report);
-  if (!env.INPUT_FAIL_SEVERITY) continue;
+  if (env.INPUT_FAIL_SEVERITY === 'none') continue;
   try {
     run('trivy', ...scan, ...fail, '--exit-code', '42');
   } catch (error) {

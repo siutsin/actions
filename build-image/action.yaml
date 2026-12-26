@@ -30,7 +30,7 @@ inputs:
     description: Set to false to leave vulnerabilities without a fix out of the list.
     default: "true"
   fail_severity:
-    description: Comma-separated severities that fail the step. Empty never fails on a finding.
+    description: Comma-separated severities that fail the step. Use none to never fail on a finding.
     default: CRITICAL
   fail_unfixed:
     description: Set to true to also fail on vulnerabilities without a fix.
