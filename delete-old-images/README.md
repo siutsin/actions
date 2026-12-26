@@ -12,7 +12,7 @@ This example lists old untagged versions and keeps every tagged image:
 permissions:
   packages: read
 steps:
-  - uses: siutsin/actions/delete-old-images@<commit sha> # delete-old-images/v1.0.0
+  - uses: siutsin/actions/delete-old-images@<commit sha> # delete-old-images/v1.1.0
     with:
       packages: images/one,images/two
 ```
@@ -23,7 +23,7 @@ This example deletes everything older than 180 days, apart from the 10 newest ta
 permissions:
   packages: write
 steps:
-  - uses: siutsin/actions/delete-old-images@<commit sha> # delete-old-images/v1.0.0
+  - uses: siutsin/actions/delete-old-images@<commit sha> # delete-old-images/v1.1.0
     with:
       packages: my-app
       delete: "true"
