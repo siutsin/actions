@@ -1,0 +1,32 @@
+name: Delete old images
+description: Find old GHCR images by age, count and tag, and optionally delete them.
+
+inputs:
+  github_token:
+    description: Token for the Packages API and GHCR.
+    default: ${{ github.token }}
+  packages:
+    description: Comma-separated package names under the repository owner.
+    required: true
+  delete:
+    description: Set to true to delete the listed versions. The default is a dry run.
+    default: "false"
+  older_than_days:
+    description: Only versions that did not change for more than this number of days qualify.
+    default: "90"
+  keep_tagged:
+    description: Number of newest tagged images to keep per package. Empty keeps all of them.
+    default: ""
+  keep_tags:
+    description: Comma-separated tags that always stay, with * as wildcard.
+    default: latest
+  delete_untagged:
+    description: Set to false to keep untagged versions that belong to no other image.
+    default: "true"
+  max_deletions:
+    description: Upper limit of deletions per run across all packages.
+    default: "50"
+
+runs:
+  using: node24
+  main: index.js
