@@ -1,0 +1,8 @@
+name: Merge release PR
+description: Squash a pending release PR after checking the author and files.
+
+runs:
+  using: node24
+  main: index.js
+  env:
+    GH_TOKEN: ${{ github.token }}
