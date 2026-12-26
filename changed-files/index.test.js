@@ -56,6 +56,7 @@ test('compares the commits of a push', () => {
 
 for (const [name, options] of Object.entries({
   'a new branch': { event: { before: '0'.repeat(40), after: 'b2' } },
+  'a force push': { event: { ...push, forced: true } },
   'another event': { event: {} },
   'a push with too many files': { event: push, changed: Array(300).fill('README.md') },
   'a PR with too many files': { changed: Array(3000).fill('README.md') },

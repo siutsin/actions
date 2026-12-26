@@ -26,7 +26,8 @@ let files;
 if (event.pull_request) {
   limit = 3000;
   files = list(`pulls/${event.pull_request.number}/files?per_page=100`, `.[] | ${row}`);
-} else if (/[^0]/.test(event.before ?? '')) {
+} else if (!event.forced && /[^0]/.test(event.before ?? '')) {
+  // GitHub compares with the merge base, which hides files that a force push took back.
   limit = 300;
   files = list(`compare/${event.before}...${event.after}`, `.files[]? | ${row}`);
 }

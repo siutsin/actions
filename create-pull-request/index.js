@@ -34,10 +34,14 @@ function finish(operation, number = '') {
 
 function publish() {
   // Git reads the token from the environment, so that it is not in the arguments or on the disk.
+  // The empty value first removes the header that actions/checkout may have stored.
+  const header = `http.${env.GITHUB_SERVER_URL}/.extraheader`;
   const remote = {
-    GIT_CONFIG_COUNT: '1',
-    GIT_CONFIG_KEY_0: `http.${env.GITHUB_SERVER_URL}/.extraheader`,
-    GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${auth}`,
+    GIT_CONFIG_COUNT: '2',
+    GIT_CONFIG_KEY_0: header,
+    GIT_CONFIG_VALUE_0: '',
+    GIT_CONFIG_KEY_1: header,
+    GIT_CONFIG_VALUE_1: `AUTHORIZATION: basic ${auth}`,
   };
   const url = `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}`;
   const ref = `refs/heads/${branch}`;

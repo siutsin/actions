@@ -39,4 +39,4 @@ It needs no checkout. For several groups of files, use one step for each group.
 
 `matched` is `true` if a changed file matches. A renamed file matches with its old or new name.
 
-It is also `true` if the changes are unknown, so that a job runs once too often instead of not at all. This is the case for a new branch, for events other than a push or PR, and if GitHub cannot list all files. GitHub lists up to 300 files for a push and 3,000 for a PR.
+It is also `true` if the changes are unknown, so that a job runs once too often instead of not at all. This is the case for a new branch, a force push, events other than a push or PR, and if GitHub cannot list all files. GitHub lists up to 300 files for a push and 3,000 for a PR.
