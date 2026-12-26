@@ -24,12 +24,12 @@ export function parseInputs(env) {
     olderThanDays: number('older_than_days'),
     keepTagged: read('keep_tagged') === '' ? undefined : number('keep_tagged'),
     keepTaggedFrom: choice('keep_tagged_from', 'all', 'old'),
-    keepTags: (read('keep_tags') === '' ? [] : list('keep_tags', /^[\w.*-]+$/)).map(
+    keepTags: (read('keep_tags') === 'none' ? [] : list('keep_tags', /^[\w.*-]+$/)).map(
       (tag) => new RegExp(`^${tag.replaceAll('.', '\\.').replaceAll('*', '.*')}$`),
     ),
     deleteUntagged: flag('delete_untagged'),
     deleteOrphaned: flag('delete_orphaned'),
     missingParts: choice('missing_parts', 'stop', 'ignore', 'delete'),
-    maxDeletions: read('max_deletions') === '' ? Number.POSITIVE_INFINITY : number('max_deletions'),
+    maxDeletions: read('max_deletions') === 'none' ? Number.POSITIVE_INFINITY : number('max_deletions'),
   };
 }

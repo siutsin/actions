@@ -43,10 +43,10 @@ To keep the behaviour of `dataaxiom/ghcr-cleanup-action` with `delete-untagged`,
       older_than_days: "90"
       keep_tagged: "100"
       keep_tagged_from: old
-      keep_tags: ""
+      keep_tags: none
       delete_orphaned: "false"
       missing_parts: delete
-      max_deletions: ""
+      max_deletions: none
 ```
 
 ## Inputs
@@ -58,11 +58,11 @@ To keep the behaviour of `dataaxiom/ghcr-cleanup-action` with `delete-untagged`,
 | `older_than_days`  | `90`           | Only versions created and last updated longer ago than this qualify                                                                                     |
 | `keep_tagged`      | Empty          | Number of newest tagged images to keep per package. Empty keeps all of them                                                                             |
 | `keep_tagged_from` | `all`          | `all` counts every tagged image, by creation date. `old` counts only images past `older_than_days`, by update date                                      |
-| `keep_tags`        | `latest`       | Comma-separated tags that always stay, with `*` as wildcard for any text. Empty protects no tag                                                         |
+| `keep_tags`        | `latest`       | Comma-separated tags that always stay, with `*` as wildcard for any text. `none` protects no tag                                                        |
 | `delete_untagged`  | `true`         | Whether untagged versions qualify. With `false`, only the parts of a deleted tagged image go with it                                                    |
 | `delete_orphaned`  | `true`         | Whether signatures and attestations qualify if their image no longer exists                                                                             |
 | `missing_parts`    | `stop`         | What to do if an index lacks parts. `stop` fails the run, `ignore` warns and applies the other rules, `delete` also deletes old images without any part |
-| `max_deletions`    | `50`           | Upper limit per run, across all packages. Empty sets no limit. Large packages can use up the API quota, so raise it with care                           |
+| `max_deletions`    | `50`           | Upper limit per run, across all packages. `none` sets no limit. Large packages can use up the API quota, so raise it with care                          |
 | `github_token`     | `github.token` | Token for the Packages API and GHCR                                                                                                                     |
 
 An invalid value stops the run. Numbers start at 1, and lists have no spaces, empty items or duplicates.

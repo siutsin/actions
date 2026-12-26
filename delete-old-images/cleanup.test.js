@@ -238,12 +238,12 @@ for (const from of ['all', 'old']) {
   });
 }
 
-test('empty keep_tags protects no tag, and empty max_deletions sets no limit', async (t) => {
+test('keep_tags none protects no tag, and max_deletions none sets no limit', async (t) => {
   const { add, deleted } = registry(t);
   for (let i = 0; i < 60; i++) add();
   add({}, ['latest'], 200);
   add({}, ['v1']);
-  await run({ INPUT_KEEP_TAGGED: '1', INPUT_KEEP_TAGS: '', INPUT_MAX_DELETIONS: '' });
+  await run({ INPUT_KEEP_TAGGED: '1', INPUT_KEEP_TAGS: 'none', INPUT_MAX_DELETIONS: 'none' });
   assert.equal(deleted().length, 61);
   assert(!deleted().includes(62));
 });
@@ -386,11 +386,11 @@ for (const [name, values] of Object.entries({
   older_than_days: ['', '0', '-1', '1.5', '90 days', '1e3', '1000000'],
   keep_tagged: ['0', '-1', 'all', ' '],
   keep_tagged_from: ['', 'new'],
-  keep_tags: ['latest,', 'latest, v1', 'v[1]', 'v1,v1'],
+  keep_tags: ['', 'latest,', 'latest, v1', 'v[1]', 'v1,v1'],
   delete_untagged: ['', 'no'],
   delete_orphaned: ['', 'no'],
   missing_parts: ['', 'keep'],
-  max_deletions: ['0', 'none'],
+  max_deletions: ['', '0', 'all'],
 })) {
   for (const value of values) {
     test(`reject ${name}=${JSON.stringify(value)} before the first request`, async (t) => {

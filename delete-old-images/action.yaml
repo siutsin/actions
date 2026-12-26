@@ -21,7 +21,7 @@ inputs:
     description: Which images keep_tagged counts. Use all, or old for only those past older_than_days.
     default: all
   keep_tags:
-    description: Comma-separated tags that always stay, with * as wildcard. Empty protects no tag.
+    description: Comma-separated tags that always stay, with * as wildcard. Use none to protect no tag.
     default: latest
   delete_untagged:
     description: Set to false to keep untagged versions that belong to no other image.
@@ -33,7 +33,7 @@ inputs:
     description: What to do if an index lacks parts. Use stop, ignore, or delete for old images without any part.
     default: stop
   max_deletions:
-    description: Upper limit of deletions per run across all packages. Empty sets no limit.
+    description: Upper limit of deletions per run across all packages. Use none for no limit.
     default: "50"
 
 runs:
