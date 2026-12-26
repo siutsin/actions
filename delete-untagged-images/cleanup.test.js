@@ -51,7 +51,7 @@ function registry(t) {
     }
     assert.equal(method, 'GET');
     if (url.includes('/token?')) return Response.json({ token: state.token ?? 'fake' });
-    if (url.includes('/manifests/')) return new Response(docs.get(url.split('/').at(-1)));
+    if (url.includes('/manifests/')) return new Response(docs.get(url.split('/').at(-1)), { headers: state.headers });
     if (url.includes('/versions?')) {
       const start = (Number(new URL(url).searchParams.get('page')) - 1) * 100;
       const headers = start + 100 < rows.length ? { link: '<next>; rel="next"' } : {};
@@ -175,4 +175,14 @@ test('limit the plan to 50 deletions', async (t) => {
   await cleanup('images/demo', 'true');
   assert.equal(deletes.length, 50);
   assert.match(logs[50], /keep: 50 deletions/);
+});
+
+test('use the registry content type when the index omits mediaType', async (t) => {
+  const state = registry(t);
+  state.headers = { 'Content-Type': `${index.mediaType}; charset=utf-8` };
+  const child = state.add();
+  state.add({ mediaType: undefined, manifests: [child] }, ['latest']);
+  await cleanup('images/demo', 'true');
+  assert.deepEqual(state.deletes, []);
+  assert.match(state.logs[0], /child of/);
 });

@@ -88,13 +88,14 @@ async function inspect(pkg, versions, cutoff) {
     assert.equal(`sha256:${createHash('sha256').update(body).digest('hex')}`, name, 'Wrong manifest digest.');
     const doc = JSON.parse(body);
     assert.equal(doc.schemaVersion, 2);
-    if (indexes.includes(doc.mediaType)) {
+    const { mediaType = response.headers.get('content-type')?.split(';')[0].trim() } = doc;
+    if (indexes.includes(mediaType)) {
       assert(Array.isArray(doc.manifests) && doc.manifests.length > 0, 'Invalid index.');
       // Keep children until a later run so a failed deletion cannot break an index.
       for (const child of doc.manifests) keep(child.digest, `child of ${name}`);
     } else {
       assert(
-        images.includes(doc.mediaType) && Array.isArray(doc.layers) && doc.manifests === undefined,
+        images.includes(mediaType) && Array.isArray(doc.layers) && doc.manifests === undefined,
         'Unexpected manifest.',
       );
       assert.match(doc.config.digest, /^sha256:[a-f0-9]{64}$/);
