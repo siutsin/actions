@@ -30,7 +30,7 @@ steps:
 | `scanners`        | `vuln`                    | Comma-separated Trivy scanners. `vuln,secret` also finds secrets             |
 | `report_severity` | `HIGH,CRITICAL`           | Severities that Trivy lists                                                  |
 | `report_unfixed`  | `true`                    | Whether the list includes vulnerabilities without a fix                      |
-| `fail_severity`   | `CRITICAL`                | Severities that fail the step. `none` never fails                |
+| `fail_severity`   | `CRITICAL`                | Severities that fail the step. `none` never fails                            |
 | `fail_unfixed`    | `false`                   | Whether vulnerabilities without a fix also fail the step                     |
 | `upstream_ref`    | Omitted                   | Pass the version as `UPSTREAM_REF`                                           |
 | `upstream_sha`    | Omitted                   | Pass the source commit as `UPSTREAM_SHA`                                     |
