@@ -10,6 +10,9 @@ if (!/^ghcr\.io\/[a-z0-9][a-z0-9._-]*(\/[a-z0-9][a-z0-9._-]*)+$/.test(image))
   throw new Error('Expected a GHCR image without a tag');
 if (process.env.LATEST_FOR_SHA === 'true' && !/^[0-9a-f]{40}$/.test(VERSION))
   throw new Error('latest_for_sha requires a full lowercase 40-character commit ID');
+if (!['auto', 'always', 'never'].includes(process.env.LATEST)) throw new Error('latest must be auto, always or never');
+if (process.env.LATEST_FOR_SHA === 'true' && process.env.LATEST !== 'auto')
+  throw new Error('latest_for_sha requires latest: auto');
 const tag = /^\w[\w.-]{0,127}$/;
 if (!tag.test(VERSION) || VERSION === 'latest') throw new Error('Expected a version tag');
 if (

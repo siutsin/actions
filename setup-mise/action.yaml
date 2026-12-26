@@ -5,6 +5,9 @@ inputs:
   install_args:
     description: Arguments for `mise install`, such as tool names or --locked. The default installs all tools.
     default: ""
+  version:
+    description: Version of mise. Empty uses the version of this action.
+    default: ""
   github_token:
     description: Token for downloads. It must not be empty, because `gh` needs one.
     default: ${{ github.token }}

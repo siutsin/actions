@@ -50,12 +50,17 @@ For PR reviews only, remove the other events.
 
 ## Inputs
 
-| Input                     | Default  | Description                                                                                                     |
-|---------------------------|----------|-----------------------------------------------------------------------------------------------------------------|
-| `claude_code_oauth_token` | Required | Claude Code OAuth token                                                                                         |
-| `allowed_roles`           | `OWNER`  | Whose PRs and `@claude` comments Claude accepts: a comma-separated list of `OWNER`, `MEMBER` and `COLLABORATOR` |
-| `allowed_bots`            | None     | Comma-separated list of bots that Claude accepts, such as `renovate`                                            |
-| `instructions`            | None     | Extra review instructions for this repository                                                                   |
+| Input                     | Default                       | Description                                                                                                     |
+|---------------------------|-------------------------------|-----------------------------------------------------------------------------------------------------------------|
+| `claude_code_oauth_token` | Required                      | Claude Code OAuth token                                                                                         |
+| `allowed_roles`           | `OWNER`                       | Whose PRs and `@claude` comments Claude accepts: a comma-separated list of `OWNER`, `MEMBER` and `COLLABORATOR` |
+| `allowed_bots`            | None                          | Comma-separated list of bots that Claude accepts, such as `renovate`                                            |
+| `model`                   | `claude-sonnet-5-6`           | Claude model                                                                                                    |
+| `effort`                  | `high`                        | Effort level. Empty uses the default of the model                                                               |
+| `max_turns`               | `30`                          | Most turns per run. Empty sets no limit, so only the timeout of the job applies                                 |
+| `review_drafts`           | `false`                       | Whether to review draft PRs                                                                                     |
+| `skip_files`              | `lock files, generated files` | Files that Claude does not review                                                                               |
+| `instructions`            | None                          | Extra review instructions for this repository                                                                   |
 
 In a repository of an organisation, nobody has the role `OWNER`. Use `MEMBER` there.
 
@@ -75,7 +80,7 @@ The check passes and a notice gives the reason if:
 
 - The author does not have an allowed role and is not an allowed bot.
 - A bot that is not allowed started the run, for example with a push.
-- The PR comes from a fork or is a draft.
+- The PR comes from a fork, or is a draft and `review_drafts` is not `true`.
 - The PR changes the workflow that calls this action. Claude refuses to run until that workflow is on the default branch.
 
 To skip more, add an `if:` to the step and not to the job. To make the check required, use the name `claude-review` and do not add a `paths` filter, because a workflow that does not start blocks the PR.

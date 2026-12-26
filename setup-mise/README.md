@@ -17,9 +17,10 @@ Check out the repository first. The runner must be Linux on x64 or arm64, and ha
 
 ## Inputs
 
-| Input          | Default        | Description                                                                                               |
-|----------------|----------------|-----------------------------------------------------------------------------------------------------------|
-| `install_args` | None           | Arguments for `mise install`, such as tool names or `--locked`. Without it, the action installs all tools |
-| `github_token` | `github.token` | Token for downloads. It must not be empty, because `gh` needs one                                         |
+| Input          | Default               | Description                                                                                               |
+|----------------|-----------------------|-----------------------------------------------------------------------------------------------------------|
+| `install_args` | None                  | Arguments for `mise install`, such as tool names or `--locked`. Without it, the action installs all tools |
+| `version`      | Version of the action | Version of mise, for example `2026.12.18`                                                                 |
+| `github_token` | `github.token`        | Token for downloads. It must not be empty, because `gh` needs one                                         |
 
 It does not cache the tools, and it does not export the `[env]` section of `mise.toml`.

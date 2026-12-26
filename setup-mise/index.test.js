@@ -37,6 +37,11 @@ for (const [name, installArgs, want] of [
   });
 }
 
+test('installs another version of mise', () => {
+  const { log } = run({ env: { INPUT_VERSION: '2026.1.0' } });
+  assert.match(log[0], /^gh release download v2026\.1\.0 --pattern mise-v2026\.1\.0-linux-/);
+});
+
 test('lets install hooks use mise, the shims and the token', () => {
   const { read } = run({
     end: 'echo "$PATH" > "$HOME/env"; command -v mise >> "$HOME/env"; echo "$GITHUB_TOKEN" >> "$HOME/env"',

@@ -60,6 +60,7 @@ const cases = [
   ['fork', /fork/, 'pull_request', pr({ head: { repo: { full_name: 'me/fork' } } })],
   ['deleted fork', /fork/, 'pull_request', pr({ head: { repo: null } })],
   ['draft', /draft/, 'pull_request', pr({ draft: true })],
+  ['draft if allowed', null, 'pull_request', pr({ draft: true }), { drafts: true }],
   ['changed calling workflow', /changes \.github/, 'pull_request', pr(), { files: ['README.md', workflowPath] }],
   ['similar file name', null, 'pull_request', pr(), { files: [`${workflowPath}.bak`] }],
   ['owner comment', null, 'pull_request_review_comment', { sender: user, comment: by('OWNER', '@Claude why?') }],
@@ -84,7 +85,13 @@ const cases = [
   ['other event', /not supported/, 'push', { sender: user }],
 ];
 
-for (const [name, want, eventName, event, { files = ['README.md'], roles = ['OWNER'], bots = [] } = {}] of cases) {
+for (const [
+  name,
+  want,
+  eventName,
+  event,
+  { files = ['README.md'], roles = ['OWNER'], bots = [], drafts } = {},
+] of cases) {
   test(name, () => {
     const got = skipReason({
       eventName,
@@ -93,6 +100,7 @@ for (const [name, want, eventName, event, { files = ['README.md'], roles = ['OWN
       workflowPath,
       allowedRoles: roles,
       allowedBots: bots,
+      reviewDrafts: drafts,
       changedFiles: () => files,
     });
     if (want) assert.match(got ?? 'null', want);

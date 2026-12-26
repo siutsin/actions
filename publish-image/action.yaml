@@ -14,6 +14,9 @@ inputs:
   overwrite:
     description: Allow a rebuild to replace the version.
     default: "false"
+  latest:
+    description: When to move the latest tag. Use auto, always or never.
+    default: auto
   latest_for_sha:
     description: Promote a pinned upstream commit only from the current default branch tip.
     default: "false"
@@ -27,6 +30,7 @@ runs:
       id: push
       shell: bash
       env:
+        LATEST: ${{ inputs.latest }}
         GH_TOKEN: ${{ github.token }}
         IMAGE: ${{ inputs.image }}
         VERSION: ${{ inputs.version }}
@@ -51,6 +55,7 @@ runs:
       env:
         HOME: ${{ steps.push.outputs.home }}
         IMAGE: ${{ steps.push.outputs.image }}
+        LATEST: ${{ inputs.latest }}
         VERSION: ${{ inputs.version }}
         BUILD_TAG: ${{ inputs.build_tag }}
         LATEST_FOR_SHA: ${{ inputs.latest_for_sha }}

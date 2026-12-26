@@ -1,6 +1,11 @@
 name: Conventional PR title
 description: Fail if the pull request title does not follow Conventional Commits.
 
+inputs:
+  types:
+    description: Comma-separated list of accepted types.
+    default: build,chore,ci,docs,feat,fix,perf,refactor,revert,style,test
+
 runs:
   using: node24
   main: index.js
