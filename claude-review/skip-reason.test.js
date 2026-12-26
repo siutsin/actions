@@ -164,9 +164,9 @@ function runIndex(files, env = {}, event = pr()) {
 }
 
 test('tells Claude what to post', () => {
-  assert.match(reporting('always', 'true'), /inline comment.*summary.*even if/);
-  assert.match(reporting('issues', 'true'), /inline comment.*summary.*post nothing/);
-  assert.match(reporting('never', 'true'), /inline comment.*Do not post a summary/);
+  assert.match(reporting('always', 'true'), /create_inline_comment.*summary.*even if/);
+  assert.match(reporting('issues', 'true'), /create_inline_comment.*summary.*post nothing/);
+  assert.match(reporting('never', 'true'), /create_inline_comment.*Do not post a summary/);
   assert.doesNotMatch(reporting('always', 'false') + reporting('issues', 'false'), /inline/);
 });
 for (const args of [
