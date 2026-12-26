@@ -1,0 +1,11 @@
+name: Merge release PR
+description: Squash a pending release PR after checking the author and files.
+
+inputs:
+  github_token:
+    description: Token for GitHub CLI.
+    default: ${{ github.token }}
+
+runs:
+  using: node24
+  main: index.js
