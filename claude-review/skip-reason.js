@@ -1,7 +1,34 @@
+import { basename } from 'node:path/posix';
+
+// What Claude is told about its comments, for each value of summary, with and without inline comments.
+const REPORTS = {
+  always: {
+    true: 'Post each issue as an inline comment, with `confirmed: true`. Then post one summary with `gh pr comment`, even if you found no issue.',
+    false: 'Post all issues, with file and line, in one `gh pr comment`, even if you found no issue.',
+  },
+  issues: {
+    true: 'Post each issue as an inline comment, with `confirmed: true`. Then post one summary with `gh pr comment`. If you found no issue, post nothing.',
+    false: 'Post all issues, with file and line, in one `gh pr comment`. If you found no issue, post nothing.',
+  },
+  never: {
+    true: 'Post each issue as an inline comment, with `confirmed: true`. Do not post a summary. If you found no issue, post nothing.',
+  },
+};
+
+export function reporting(summary, inlineComments) {
+  const report = Object.hasOwn(REPORTS, summary) && REPORTS[summary][inlineComments];
+  if (!report) {
+    throw new Error(
+      'summary must be always, issues or never, and inline_comments true or false, but not both never and false',
+    );
+  }
+  return report;
+}
+
 const ROLES = ['OWNER', 'MEMBER', 'COLLABORATOR'];
 
 // GitHub passes inputs only as text, so a list is separated by commas. New lines also work.
-const parseList = (text) => text.split(/[\s,]+/).filter(Boolean);
+export const parseList = (text) => text.split(/[\s,]+/).filter(Boolean);
 
 export function parseRoles(text) {
   const roles = parseList(text);
@@ -28,6 +55,7 @@ export function skipReason({
   allowedRoles,
   allowedBots,
   reviewDrafts,
+  skipIfChanged,
   changedFiles,
 }) {
   const isAllowedBot = ({ type, login }) => type === 'Bot' && allowedBots.includes(botName(login));
@@ -47,8 +75,9 @@ export function skipReason({
       if (pr.head.repo?.full_name !== repository) return 'the PR comes from a fork';
       if (pr.draft && !reviewDrafts) return 'the PR is a draft';
       // Claude refuses to run if the calling workflow differs from the default branch.
-      if (changedFiles().includes(workflowPath)) return `the PR changes ${workflowPath}`;
-      return null;
+      const stop = [workflowPath, ...skipIfChanged];
+      const changed = changedFiles().find((file) => stop.includes(file) || stop.includes(basename(file)));
+      return changed ? `the PR changes ${changed}` : null;
     }
     case 'pull_request_review_comment':
       return mentionReason(event.comment);

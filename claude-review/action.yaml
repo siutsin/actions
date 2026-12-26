@@ -26,6 +26,15 @@ inputs:
   skip_files:
     description: Files that Claude does not review.
     default: lock files, generated files
+  skip_if_changed:
+    description: Skip a PR that changes one of these files. A comma-separated list of names, for any folder, or paths.
+    default: ""
+  inline_comments:
+    description: Set to false to put all issues in the summary instead of inline comments.
+    default: "true"
+  summary:
+    description: When to post a summary. One of always, issues (only if there are issues) or never.
+    default: always
   instructions:
     description: Extra review instructions for the calling repository.
     default: ""
@@ -40,7 +49,10 @@ runs:
         ALLOWED_BOTS: ${{ inputs.allowed_bots }}
         ALLOWED_ROLES: ${{ inputs.allowed_roles }}
         GH_TOKEN: ${{ github.token }}
+        INLINE_COMMENTS: ${{ inputs.inline_comments }}
         REVIEW_DRAFTS: ${{ inputs.review_drafts }}
+        SKIP_IF_CHANGED: ${{ inputs.skip_if_changed }}
+        SUMMARY: ${{ inputs.summary }}
       run: node "$GITHUB_ACTION_PATH/index.js"
 
     - name: Checkout
@@ -63,7 +75,7 @@ runs:
           --model ${{ inputs.model }}
           ${{ inputs.effort && format('--effort {0}', inputs.effort) }}
           ${{ inputs.max_turns && format('--max-turns {0}', inputs.max_turns) }}
-          --allowedTools "mcp__github_inline_comment__create_inline_comment"
+          ${{ inputs.inline_comments == 'true' && '--allowedTools "mcp__github_inline_comment__create_inline_comment"' || '' }}
           --allowedTools "Bash(gh pr comment:*),Bash(gh pr view:*),Bash(gh pr diff:*)"
         prompt: |
           REPO: ${{ github.repository }}
@@ -83,12 +95,11 @@ runs:
           3. Code quality and readability
           4. Workflow and configuration mistakes
 
-          Skip ${{ inputs.skip_files }}, praise and nitpicks. Keep the output short.
+          Skip ${{ inputs.skip_files && format('{0}, ', inputs.skip_files) }}praise and nitpicks. Keep the output short.
 
           Extra instructions for this repository:
           ${{ inputs.instructions || 'None' }}
 
-          Post each issue as an inline comment, with `confirmed: true`.
-          Then post one summary with `gh pr comment`, even if you found no issue.
+          ${{ steps.check.outputs.reporting }}
           Pass every `gh` comment through a quoted heredoc: `--body-file - <<'EOF'`.
           The shell runs text in backticks inside double quotes, so it would be lost.
