@@ -55,7 +55,7 @@ The action deletes a version only if no reason to keep it is left. It keeps a ve
 
 - Is not older than `older_than_days`. A tag that moves counts as an update, so an image stays for this time after it loses a tag.
 - Has a tag from `keep_tags`.
-- Is one of the `keep_tagged` newest tagged images. An image counts once, however many tags it has. Images that stay for another reason count too.
+- Is one of the `keep_tagged` newest tagged images. An image counts once, however many tags it or its platform images have. Images that stay for another reason count too.
 - Is untagged, if `delete_untagged` is `false`.
 - Belongs to an image that stays. This covers platform images, SBOMs, provenance, signatures and attestations.
 

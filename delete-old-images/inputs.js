@@ -18,7 +18,7 @@ export function parseInputs(env) {
     return items;
   };
   return {
-    packages: list('packages', /^[a-z0-9]+(?:[._/-][a-z0-9]+)*$/),
+    packages: list('packages', /^[a-z0-9]+(?:(?:[./]|__?|-+)[a-z0-9]+)*$/),
     remove: flag('delete'),
     olderThanDays: number('older_than_days'),
     keepTagged: read('keep_tagged') === '' ? undefined : number('keep_tagged'),

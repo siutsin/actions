@@ -73,7 +73,7 @@ function registry(t) {
       return Response.json(state.page ?? rows.slice(start, start + 100), { headers });
     }
     if (url.endsWith('/bad')) return new Response(null, { status: 403 });
-    const [, name] = /^https:\/\/api\.github\.com\/users\/owner\/packages\/container\/(images%2F\w+)$/.exec(url);
+    const [, name] = /^https:\/\/api\.github\.com\/users\/owner\/packages\/container\/(images%2F[\w-]+)$/.exec(url);
     if (++reads === state.publish) add({}, ['new'], 0);
     return Response.json({
       name: decodeURIComponent(name),
@@ -192,6 +192,15 @@ for (const [keep, expected] of [
   });
 }
 
+test('tagged platform images do not count towards keep_tagged', async (t) => {
+  const { add, deleted } = registry(t);
+  add({}, ['v1'], 103);
+  add({ ...index, manifests: [add({}, ['v2-amd64'], 102)] }, ['v2'], 102);
+  add({ ...index, manifests: [add({}, ['v3-amd64']), add({}, ['v3-arm64'])] }, ['v3']);
+  await run({ INPUT_KEEP_TAGGED: '2' });
+  assert.deepEqual(deleted(), [1]);
+});
+
 test('young and protected images count towards keep_tagged', async (t) => {
   const { add, deleted } = registry(t);
   add({}, ['v1'], 103);
@@ -238,9 +247,9 @@ test('max_deletions applies to all packages together', async (t) => {
   const { add, logs } = registry(t);
   add();
   add();
-  await run({ INPUT_PACKAGES: 'images/demo,images/other', INPUT_DELETE: 'false', INPUT_MAX_DELETIONS: '3' });
+  await run({ INPUT_PACKAGES: 'images/demo,images/my--other__app', INPUT_DELETE: 'false', INPUT_MAX_DELETIONS: '3' });
   assert.equal(logs[2], 'images/demo: 0 kept, 2 to delete, limit reached: no');
-  assert.equal(logs[5], 'images/other: 1 kept, 1 to delete, limit reached: yes');
+  assert.equal(logs[5], 'images/my--other__app: 1 kept, 1 to delete, limit reached: yes');
 });
 
 for (const [total, limit] of [

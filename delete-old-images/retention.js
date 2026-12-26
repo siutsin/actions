@@ -29,8 +29,10 @@ export function decide(versions, manifests, { olderThanDays, keepTagged, keepTag
 
   const by = (field) => (a, b) =>
     versions.get(a)[field] - versions.get(b)[field] || versions.get(a).id - versions.get(b).id;
+  // Some builds also tag each platform image. It belongs to the image of its index, so it does not count again.
+  const tagged = (name) => imageTags.get(name).length > 0;
   const newest = names
-    .filter((name) => imageTags.get(name).length)
+    .filter((name) => tagged(name) && ![...owners.get(name)].some(tagged))
     .sort(by('created'))
     .reverse()
     .slice(0, keepTagged);
