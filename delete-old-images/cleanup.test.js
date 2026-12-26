@@ -9,8 +9,11 @@ const defaults = {
   INPUT_DELETE: 'false',
   INPUT_OLDER_THAN_DAYS: '90',
   INPUT_KEEP_TAGGED: '',
+  INPUT_KEEP_TAGGED_FROM: 'all',
   INPUT_KEEP_TAGS: 'latest',
   INPUT_DELETE_UNTAGGED: 'true',
+  INPUT_DELETE_ORPHANED: 'true',
+  INPUT_MISSING_PARTS: 'stop',
   INPUT_MAX_DELETIONS: '50',
 };
 Object.assign(process.env, defaults);
@@ -58,10 +61,10 @@ function registry(t) {
         rows.findIndex((r) => url.endsWith(`/${r.id}`)),
         1,
       );
-      // Whenever a run stops, no remaining index may lack a child.
+      // Whenever a run stops, no remaining index may lack a child that existed before.
       for (const { name } of rows)
         for (const { digest } of JSON.parse(docs.get(name)).manifests ?? [])
-          assert(rows.some((r) => r.name === digest));
+          assert(!docs.has(digest) || rows.some((r) => r.name === digest));
       return new Response(null, { status: state.status ?? 204 });
     }
     assert.equal(method, 'GET');
@@ -211,6 +214,57 @@ test('young and protected images count towards keep_tagged', async (t) => {
   assert.deepEqual(deleted(), [1, 2]);
 });
 
+test('keep_tagged_from old counts only unprotected images past the age limit, by update date', async (t) => {
+  const { add, deleted, logs, rows } = registry(t);
+  add({}, ['v1'], 105);
+  add({}, ['v2'], 104);
+  add({}, ['v3'], 103);
+  add({}, ['latest'], 101);
+  add({}, ['v5'], 1);
+  rows[0].updated_at = rows[3].updated_at;
+  await run({ INPUT_KEEP_TAGGED: '2', INPUT_KEEP_TAGGED_FROM: 'old' });
+  assert.deepEqual(deleted(), [2]);
+  assert.match(logs[0], /keep: one of the 2 newest old tagged images/);
+});
+
+test('empty keep_tags protects no tag, and empty max_deletions sets no limit', async (t) => {
+  const { add, deleted } = registry(t);
+  for (let i = 0; i < 60; i++) add();
+  add({}, ['latest'], 200);
+  add({}, ['v1']);
+  await run({ INPUT_KEEP_TAGGED: '1', INPUT_KEEP_TAGS: '', INPUT_MAX_DELETIONS: '' });
+  assert.equal(deleted().length, 61);
+  assert(!deleted().includes(62));
+});
+
+test('delete_orphaned false keeps signatures without an image', async (t) => {
+  const { add, deleted } = registry(t);
+  add({}, [`sha256-${'b'.repeat(64)}.sig`]);
+  add({ subject: image.config });
+  const signed = add();
+  add({ subject: signed });
+  await run({ INPUT_DELETE_ORPHANED: 'false' });
+  assert.deepEqual(deleted(), [3, 4]);
+});
+
+for (const [mode, expected] of [
+  ['ignore', [1]],
+  ['delete', [1, 2]],
+]) {
+  test(`missing_parts ${mode} handles images without parts`, async (t) => {
+    const { add, deleted, logs } = registry(t);
+    const ghost = (id) => ({ ...index, annotations: { id }, manifests: [image.config] });
+    add(ghost('1'), [], 300);
+    add(ghost('2'), ['v1'], 200);
+    add(ghost('3'), ['latest']);
+    add(ghost('4'), ['v2'], 1);
+    add({ ...index, manifests: [image.config, add()] }, ['v3']);
+    await run({ INPUT_MISSING_PARTS: mode });
+    assert.deepEqual(deleted(), expected);
+    assert.match(logs[4], /^::warning::images\/demo sha256:\w+ lacks 1 of 2 parts$/);
+  });
+}
+
 test('keep_tags matches whole tags with wildcards', async (t) => {
   const { add, deleted, logs } = registry(t);
   add({}, ['stable']);
@@ -289,6 +343,7 @@ for (const [name, setup] of Object.entries({
   missingLayers: (s) => s.add({ layers: null }),
   mixed: (s) => s.add({ manifests: [] }),
   missingIndex: (s) => s.add(index),
+  badChild: (s) => s.add({ ...index, manifests: [{ digest: 'bad' }] }),
   emptyIndex: (s) => s.add({ ...index, manifests: [] }),
   ghost: (s) => s.add({ ...index, manifests: [image.config] }),
   publishedDuringScan: (s) => (s.publish = 2),
@@ -319,9 +374,12 @@ for (const [name, values] of Object.entries({
   delete: ['', 'yes', 'TRUE'],
   older_than_days: ['', '0', '-1', '1.5', '90 days', '1e3', '1000000'],
   keep_tagged: ['0', '-1', 'all', ' '],
-  keep_tags: ['', 'latest,', 'latest, v1', 'v[1]', 'v1,v1'],
+  keep_tagged_from: ['', 'new'],
+  keep_tags: ['latest,', 'latest, v1', 'v[1]', 'v1,v1'],
   delete_untagged: ['', 'no'],
-  max_deletions: ['', '0', 'none'],
+  delete_orphaned: ['', 'no'],
+  missing_parts: ['', 'keep'],
+  max_deletions: ['0', 'none'],
 })) {
   for (const value of values) {
     test(`reject ${name}=${JSON.stringify(value)} before the first request`, async (t) => {
