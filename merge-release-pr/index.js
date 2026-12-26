@@ -4,7 +4,9 @@ const repo = process.env.GITHUB_REPOSITORY;
 const label = 'autorelease: pending';
 
 function gh(...args) {
-  return JSON.parse(execFileSync('gh', args, { encoding: 'utf8' }));
+  return JSON.parse(
+    execFileSync('gh', args, { encoding: 'utf8', env: { ...process.env, GH_TOKEN: process.env.INPUT_GITHUB_TOKEN } }),
+  );
 }
 
 const results = gh(

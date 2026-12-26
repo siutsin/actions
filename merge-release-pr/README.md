@@ -13,3 +13,5 @@ permissions:
 steps:
   - uses: siutsin/actions/merge-release-pr@<commit sha>
 ```
+
+The `github_token` input defaults to `${{ github.token }}`. If a push workflow must run after the merge, supply a GitHub App token with the same permissions.

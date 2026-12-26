@@ -16,11 +16,13 @@ const file = { filename: 'CHANGELOG.md', status: 'modified' };
 const manifest = { filename: '.release-please-manifest.json', status: 'added' };
 const path = 'repos/owner/repo/pulls/1';
 process.env.GITHUB_REPOSITORY = 'owner/repo';
+process.env.INPUT_GITHUB_TOKEN = 'fake';
 const require = createRequire(import.meta.url);
 function invoke(t, { initial = pr, list = [{ number: 1 }], files = [file], current = {}, merged = true } = {}) {
   const replies = [list, initial, files, { ...pr, ...current }, { merged }];
   const calls = [];
-  t.mock.method(child, 'execFileSync', (cmd, args) => {
+  t.mock.method(child, 'execFileSync', (cmd, args, { env }) => {
+    assert.equal(env.GH_TOKEN, 'fake');
     assert.equal(cmd, 'gh');
     calls.push(args);
     return JSON.stringify(replies.shift());
