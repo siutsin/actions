@@ -1,10 +1,40 @@
 name: Build image
-description: Build and scan an OCI archive for Linux on amd64 and arm64.
+description: Build and scan an OCI archive for one or more Linux platforms.
 
 inputs:
   context:
     description: Directory with the Dockerfile.
     default: "."
+  dockerfile:
+    description: Path to the Dockerfile. Empty uses the Dockerfile in the context.
+  platforms:
+    description: Comma-separated Linux platforms.
+    default: linux/amd64,linux/arm64
+  build_args:
+    description: Build arguments as NAME=value, one per line.
+  labels:
+    description: Image labels as name=value, one per line. They come after the source label.
+  sbom:
+    description: Value for the --sbom option of Docker Buildx.
+    default: "true"
+  provenance:
+    description: Value for the --provenance option of Docker Buildx.
+    default: mode=max
+  scanners:
+    description: Comma-separated Trivy scanners, such as vuln,secret.
+    default: vuln
+  report_severity:
+    description: Comma-separated severities that Trivy lists.
+    default: HIGH,CRITICAL
+  report_unfixed:
+    description: Set to false to leave vulnerabilities without a fix out of the list.
+    default: "true"
+  fail_severity:
+    description: Comma-separated severities that fail the step. Use none to never fail on a finding.
+    default: CRITICAL
+  fail_unfixed:
+    description: Set to true to also fail on vulnerabilities without a fix.
+    default: "false"
   upstream_ref:
     description: Value for the UPSTREAM_REF build argument.
   upstream_sha:

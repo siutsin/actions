@@ -21,6 +21,7 @@ const reason = skipReason({
   workflowPath: env.GITHUB_WORKFLOW_REF.replace(`${env.GITHUB_REPOSITORY}/`, '').split('@')[0],
   allowedRoles: parseRoles(env.ALLOWED_ROLES),
   allowedBots,
+  reviewDrafts: env.REVIEW_DRAFTS === 'true',
   changedFiles,
 });
 

@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
 const { IMAGE, VERSION, BUILD_TAG, DIGEST, HOME } = process.env;
-const { LATEST_FOR_SHA, GITHUB_REPOSITORY, GITHUB_SHA, GH_TOKEN } = process.env;
+const { LATEST, LATEST_FOR_SHA, GITHUB_REPOSITORY, GITHUB_SHA, GH_TOKEN } = process.env;
 delete process.env.GH_TOKEN;
 const file = join(HOME, '.docker', 'config.json');
 const image = `docker://${IMAGE}`;
@@ -27,8 +27,8 @@ if (pinned) {
   if (!tip || tip !== GITHUB_SHA) throw new Error('The run commit is no longer the default branch tip');
 }
 if (BUILD_TAG) tag(BUILD_TAG);
-if (pinned) tag('latest');
-if (current) {
+if (pinned || LATEST === 'always') tag('latest');
+else if (current && LATEST === 'auto') {
   const { Tags } = JSON.parse(execFileSync('skopeo', ['list-tags', '--authfile', file, image]));
   const newer = (Tags ?? []).some((name) => {
     const other = stable.exec(name);

@@ -7,6 +7,7 @@ import { downloadRelease } from '../lib/download-release.js';
 const MISE_VERSION = '2026.12.18';
 
 const { env } = process;
+const version = env.INPUT_VERSION || MISE_VERSION;
 const bin = join(env.HOME, '.local/bin');
 const shims = join(env.HOME, '.local/share/mise/shims');
 const mise = join(bin, 'mise');
@@ -15,7 +16,7 @@ const mise = join(bin, 'mise');
 env.GITHUB_TOKEN = env.INPUT_GITHUB_TOKEN;
 const downloadEnv = { ...env, GH_TOKEN: env.INPUT_GITHUB_TOKEN };
 
-const file = downloadRelease('jdx/mise', MISE_VERSION, `mise-v${MISE_VERSION}-linux-${process.arch}`, downloadEnv);
+const file = downloadRelease('jdx/mise', version, `mise-v${version}-linux-${process.arch}`, downloadEnv);
 mkdirSync(bin, { recursive: true });
 rmSync(mise, { force: true }); // A copy would write through a symlink.
 copyFileSync(file, mise);

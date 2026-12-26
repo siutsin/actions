@@ -1,6 +1,17 @@
 name: Zizmor scan
 description: Scan GitHub workflows and actions for security problems with zizmor.
 
+inputs:
+  version:
+    description: Version of zizmor. Empty uses the version of this action.
+    default: ""
+  strict_collection:
+    description: Set to false to warn about files that zizmor cannot read, instead of failing.
+    default: "true"
+  min_severity:
+    description: Lowest severity that fails the job in a private repository.
+    default: high
+
 runs:
   using: composite
   steps:
@@ -16,6 +27,9 @@ runs:
         PRIVATE: ${{ github.event.repository.private }}
         # renovate: zizmorcore/zizmor
         ZIZMOR_VERSION: 1.33.1
+        VERSION: ${{ inputs.version }}
+        STRICT_COLLECTION: ${{ inputs.strict_collection }}
+        MIN_SEVERITY: ${{ inputs.min_severity }}
       run: node "$GITHUB_ACTION_PATH/index.js"
 
     - name: Upload to code scanning

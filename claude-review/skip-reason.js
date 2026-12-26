@@ -20,7 +20,16 @@ export const parseBots = (text) => parseList(text).map(botName);
 
 // Returns why Claude must not run, or null if it must run.
 // changedFiles is a function, because only a PR needs that request.
-export function skipReason({ eventName, event, repository, workflowPath, allowedRoles, allowedBots, changedFiles }) {
+export function skipReason({
+  eventName,
+  event,
+  repository,
+  workflowPath,
+  allowedRoles,
+  allowedBots,
+  reviewDrafts,
+  changedFiles,
+}) {
   const isAllowedBot = ({ type, login }) => type === 'Bot' && allowedBots.includes(botName(login));
   const isAllowed = (item) => allowedRoles.includes(item.author_association) || isAllowedBot(item.user);
   const mentionReason = (item) => {
@@ -36,7 +45,7 @@ export function skipReason({ eventName, event, repository, workflowPath, allowed
       const pr = event.pull_request;
       if (!isAllowed(pr)) return 'the PR author is not allowed';
       if (pr.head.repo?.full_name !== repository) return 'the PR comes from a fork';
-      if (pr.draft) return 'the PR is a draft';
+      if (pr.draft && !reviewDrafts) return 'the PR is a draft';
       // Claude refuses to run if the calling workflow differs from the default branch.
       if (changedFiles().includes(workflowPath)) return `the PR changes ${workflowPath}`;
       return null;

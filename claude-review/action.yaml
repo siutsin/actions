@@ -11,6 +11,21 @@ inputs:
   allowed_bots:
     description: A comma-separated list of bots that Claude accepts, such as renovate. All other bots are skipped.
     default: ""
+  model:
+    description: Claude model.
+    default: claude-sonnet-5-6
+  effort:
+    description: Effort level. Empty uses the default of the model.
+    default: high
+  max_turns:
+    description: Most turns per run. Empty sets no limit, so only the timeout of the job applies.
+    default: "30"
+  review_drafts:
+    description: Set to true to review draft PRs too.
+    default: "false"
+  skip_files:
+    description: Files that Claude does not review.
+    default: lock files, generated files
   instructions:
     description: Extra review instructions for the calling repository.
     default: ""
@@ -25,6 +40,7 @@ runs:
         ALLOWED_BOTS: ${{ inputs.allowed_bots }}
         ALLOWED_ROLES: ${{ inputs.allowed_roles }}
         GH_TOKEN: ${{ github.token }}
+        REVIEW_DRAFTS: ${{ inputs.review_drafts }}
       run: node "$GITHUB_ACTION_PATH/index.js"
 
     - name: Checkout
@@ -44,9 +60,9 @@ runs:
         track_progress: ${{ github.event_name == 'issues' }}
         # Reviews of large changes used 11 to 15 turns (siutsin/images#412). Give margin.
         claude_args: >-
-          --model claude-sonnet-5-6
-          --effort high
-          --max-turns 30
+          --model ${{ inputs.model }}
+          ${{ inputs.effort && format('--effort {0}', inputs.effort) }}
+          ${{ inputs.max_turns && format('--max-turns {0}', inputs.max_turns) }}
           --allowedTools "mcp__github_inline_comment__create_inline_comment"
           --allowedTools "Bash(gh pr comment:*),Bash(gh pr view:*),Bash(gh pr diff:*)"
         prompt: |
@@ -67,7 +83,7 @@ runs:
           3. Code quality and readability
           4. Workflow and configuration mistakes
 
-          Skip lock files, generated files, praise and nitpicks. Keep the output short.
+          Skip ${{ inputs.skip_files }}, praise and nitpicks. Keep the output short.
 
           Extra instructions for this repository:
           ${{ inputs.instructions || 'None' }}
