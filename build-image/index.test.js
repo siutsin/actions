@@ -5,16 +5,20 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { runOnFakeRunner } from '../lib/fake-runner.js';
 
-// An OCI layout for each architecture. The last layer does not have the binary.
-function writeLayouts(path, binaries) {
+// An OCI layout for each architecture. The first layer has app/manager and the last one has the file `last`.
+function writeLayouts(path, binaries, last) {
   for (const [arch, content] of Object.entries(binaries)) {
     const dir = path(`layouts/${arch}`);
     mkdirSync(join(dir, 'blobs/sha256'), { recursive: true });
-    writeFileSync(join(dir, 'manager'), content);
-    writeFileSync(join(dir, 'other'), '');
-    const layers = ['manager', 'other'].map((name) => {
-      execFileSync('tar', ['-czf', join(dir, `blobs/sha256/layer-${name}`), '-C', dir, name]);
-      return { digest: `sha256:layer-${name}` };
+    const layers = [
+      ['app/manager', content],
+      [last, ''],
+    ].map(([name, data], index) => {
+      const root = join(dir, `root-${index}`);
+      mkdirSync(join(root, dirname(name)), { recursive: true });
+      writeFileSync(join(root, name), data);
+      execFileSync('tar', ['-czf', join(dir, `blobs/sha256/layer-${index}`), '-C', root, name]);
+      return { digest: `sha256:layer-${index}` };
     });
     writeFileSync(join(dir, 'blobs/sha256/manifest'), JSON.stringify({ layers }));
     writeFileSync(join(dir, 'index.json'), JSON.stringify({ manifests: [{ digest: 'sha256:manifest' }] }));
@@ -28,7 +32,7 @@ function elf(machine) {
   return header;
 }
 
-function run(env = {}, binaries = {}) {
+function run(env = {}, binaries = {}, last = 'app/other') {
   const inputs = {
     INPUT_CONTEXT: '.',
     INPUT_PLATFORMS: 'linux/amd64,linux/arm64',
@@ -48,7 +52,7 @@ function run(env = {}, binaries = {}) {
     env: inputs,
     setup(path) {
       writeFileSync(path('log'), '');
-      writeLayouts(path, binaries);
+      writeLayouts(path, binaries, last);
       for (const tool of ['docker', 'skopeo', 'trivy']) {
         writeFileSync(
           path(`bin/${tool}`),
@@ -150,20 +154,30 @@ for (const env of [
 }
 
 test('accepts a binary that is built for each platform', () => {
-  const { status, read } = run({ INPUT_VERIFY_BINARY: '/manager' }, { amd64: elf(62), arm64: elf(183) });
+  const { status, read } = run({ INPUT_VERIFY_BINARY: '/app/manager' }, { amd64: elf(62), arm64: elf(183) });
   assert.equal(status, 0);
   assert.match(read('output'), /^archive=/);
 });
 
 for (const [name, file, content, message] of [
-  ['a binary for another architecture', 'manager', elf(62), /manager is not an ELF binary for linux\/arm64/],
-  ['a file that is not a binary', 'manager', 'script', /manager is not an ELF binary for linux\/arm64/],
+  ['a binary for another architecture', 'app/manager', elf(62), /manager is not an ELF binary for linux\/arm64/],
+  ['a file that is not a binary', 'app/manager', 'script', /manager is not an ELF binary for linux\/arm64/],
   ['a file that is not in the image', 'missing', elf(183), /does not have the file missing/],
 ]) {
   test(`withholds the archive for ${name}`, () => {
     const { status, stderr, read } = run({ INPUT_VERIFY_BINARY: file }, { amd64: elf(62), arm64: content });
     assert.equal(status, 1);
     assert.match(stderr, message);
+    assert.equal(read('output'), null);
+  });
+}
+
+for (const last of ['app/.wh.manager', '.wh.app', 'app/.wh..wh..opq', '.wh..wh..opq']) {
+  test(`does not accept a binary that the whiteout ${last} deletes`, () => {
+    const binaries = { amd64: elf(62), arm64: elf(183) };
+    const { status, stderr, read } = run({ INPUT_VERIFY_BINARY: 'app/manager' }, binaries, last);
+    assert.equal(status, 1);
+    assert.match(stderr, /does not have the file app\/manager/);
     assert.equal(read('output'), null);
   });
 }
