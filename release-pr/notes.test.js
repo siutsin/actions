@@ -63,6 +63,16 @@ test('keeps the footers after a breaking change out of the text', () => {
   assert.equal(commit.releaseAs, '2.0.0');
 });
 
+test('accepts a breaking change with its text on the next line or without text', () => {
+  const texts = ['BREAKING CHANGE:\ntwo\nlines', 'BREAKING CHANGE:', 'BREAKING CHANGE:\nRefs #1'];
+  const commits = parse(...texts.map((text) => `fix: a\n\n${text}`));
+  assert.deepEqual(
+    commits.map(({ breaking }) => breaking),
+    ['two lines', 'a', 'a'],
+  );
+  assert.equal(nextVersion('1.2.3', commits.slice(1)), '2.0.0');
+});
+
 test('lists a commit that sets the version', () => {
   assert.match(build('chore: a\n\nRelease-As: v2.0.0'), /### Miscellaneous\n\n\* a /);
 });

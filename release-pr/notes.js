@@ -6,9 +6,10 @@ export function parseCommit({ sha, message }) {
   const [, type, scope = '', bang, subject] = match;
   const body = rest.join('\n');
   // The text ends at an empty line or the next footer, which can hold an email address.
-  const [, breaking = bang && subject] = /^BREAKING[ -]CHANGE: *(.+(?:\n(?![\w-]+(?:: | #)).+)*)/m.exec(body) ?? [];
+  const note = /^BREAKING[ -]CHANGE:(.*(?:\n(?![\w-]+(?:: | #)).+)*)/m.exec(body);
+  const breaking = note ? note[1].trim().replaceAll('\n', ' ') || subject : bang && subject;
   const [, releaseAs] = /^Release-As: *v?(\d+\.\d+\.\d+)\s*$/im.exec(body) ?? [];
-  return [{ sha, type: type.toLowerCase(), scope, subject, breaking: breaking?.replaceAll('\n', ' '), releaseAs }];
+  return [{ sha, type: type.toLowerCase(), scope, subject, breaking, releaseAs }];
 }
 
 export function compareVersions(a, b) {
