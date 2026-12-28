@@ -30,3 +30,4 @@ jobs:
         uses: $/build-image
         with:
           context: build-image/fixture
+          verify_binary: bin/busybox
