@@ -3,13 +3,24 @@ import child from 'node:child_process';
 const repo = process.env.GITHUB_REPOSITORY;
 const label = 'autorelease: pending';
 
-function gh(...args) {
-  return JSON.parse(
-    child.execFileSync('gh', args, {
-      encoding: 'utf8',
-      env: { ...process.env, GH_TOKEN: process.env.INPUT_GITHUB_TOKEN },
-    }),
-  );
+function run(...args) {
+  return child.execFileSync('gh', args, {
+    encoding: 'utf8',
+    env: { ...process.env, GH_TOKEN: process.env.INPUT_GITHUB_TOKEN },
+  });
+}
+
+const gh = (...args) => JSON.parse(run(...args));
+
+// GitHub rejects auto-merge while it still computes the state of a PR that has just changed.
+function autoMerge(number, sha, attempts = 3) {
+  try {
+    run('pr', 'merge', String(number), '--repo', repo, '--auto', '--squash', '--match-head-commit', sha);
+  } catch (error) {
+    if (attempts === 1) throw error;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10_000);
+    autoMerge(number, sha, attempts - 1);
+  }
 }
 
 export function mergeReleasePr() {
@@ -63,6 +74,11 @@ export function mergeReleasePr() {
     [...names].some((name) => name !== '.release-please-manifest.json')
   )
     throw new Error('Unexpected release files.');
+  if (process.env.INPUT_AUTO_MERGE === 'true') {
+    autoMerge(number, sha);
+    console.log(`GitHub merges #${number} as soon as its requirements are met.`);
+    return;
+  }
   const result = gh('api', '--method', 'PUT', `${path}/merge`, '-f', 'merge_method=squash', '-f', `sha=${sha}`);
   if (result.merged !== true) throw new Error('GitHub did not merge the PR.');
 }

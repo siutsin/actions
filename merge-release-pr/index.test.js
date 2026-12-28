@@ -96,3 +96,30 @@ for (const [name, options] of Object.entries({
     mockGitHub(t, options);
     assert.throws(mergeReleasePr, /Invalid|Unexpected|failed|did not merge/);
   });
+
+const autoArgs = ['pr', 'merge', '1', '--repo', 'owner/repo', '--auto', '--squash', '--match-head-commit', sha];
+function mockAutoMerge(t, failures) {
+  const replies = [[{ number: 1 }], pr, [file], pr].map((reply) => JSON.stringify(reply));
+  const merges = [];
+  process.env.INPUT_AUTO_MERGE = 'true';
+  t.after(() => delete process.env.INPUT_AUTO_MERGE);
+  t.mock.method(Atomics, 'wait', () => 'timed-out');
+  t.mock.method(child, 'execFileSync', (_cmd, args) => {
+    if (replies.length) return replies.shift();
+    merges.push(args);
+    if (merges.length <= failures) throw new Error('clean status');
+    return '';
+  });
+  return merges;
+}
+for (const failures of [0, 2])
+  test(`auto-merge after ${failures} failures`, (t) => {
+    const merges = mockAutoMerge(t, failures);
+    mergeReleasePr();
+    assert.deepEqual(merges, Array(failures + 1).fill(autoArgs));
+  });
+test('auto-merge gives up', (t) => {
+  const merges = mockAutoMerge(t, 3);
+  assert.throws(mergeReleasePr, /clean status/);
+  assert.equal(merges.length, 3);
+});

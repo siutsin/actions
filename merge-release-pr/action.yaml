@@ -5,6 +5,9 @@ inputs:
   github_token:
     description: Token for GitHub CLI.
     default: ${{ github.token }}
+  auto_merge:
+    description: Set to true to let GitHub merge the PR as soon as its requirements are met.
+    default: 'false'
 
 runs:
   using: node24

@@ -15,3 +15,32 @@ steps:
 ```
 
 The `github_token` input defaults to `${{ github.token }}`. If a push workflow must run after the merge, supply a GitHub App token with the same permissions.
+
+## Auto-merge
+
+By default, the action merges at once and fails if a check is missing or pending. With `auto_merge: true`, it turns on the auto-merge of GitHub instead, so GitHub merges the PR as soon as all requirements are met. The repository must allow auto-merge. If the PR changes before the merge, GitHub waits for the checks of the new commit, but the action does not check its files again.
+
+To keep commits from slipping into a release without a changelog entry, update the release PR on each push and again directly before the merge:
+
+```yaml
+on:
+  push:
+    branches: [master]
+  schedule:
+    - cron: '0 9 * * 1'
+
+jobs:
+  release:
+    # The job that runs release-pr or release-please.
+  merge:
+    needs: release
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: siutsin/actions/merge-release-pr@<commit sha>
+        with:
+          auto_merge: true
+          github_token: ${{ secrets.RELEASE_TOKEN }}
+```
+
+The token must not be the default one, because the merge must start the workflow that creates the release.
