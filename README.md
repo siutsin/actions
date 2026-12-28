@@ -12,6 +12,7 @@ Reusable GitHub Actions.
 | [`delete-old-images`](delete-old-images)         | Deletes old GHCR images by age, count and tag               |
 | [`merge-release-pr`](merge-release-pr)           | Squashes a pending release PR after safety checks           |
 | [`publish-image`](publish-image)                 | Pushes, signs and tags an OCI archive in GHCR               |
+| [`release-pr`](release-pr)                       | Opens a PR with the next version, then releases it          |
 | [`setup-mise`](setup-mise)                       | Installs mise and the tools of the repository               |
 | [`zizmor-scan`](zizmor-scan)                     | Scans workflows and actions for security problems           |
 
