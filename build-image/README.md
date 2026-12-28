@@ -32,8 +32,11 @@ steps:
 | `report_unfixed`  | `true`                    | Whether the list includes vulnerabilities without a fix                      |
 | `fail_severity`   | `CRITICAL`                | Severities that fail the step. `none` never fails                            |
 | `fail_unfixed`    | `false`                   | Whether vulnerabilities without a fix also fail the step                     |
+| `verify_binary`   | Omitted                   | Path of an ELF binary that must match the architecture of each platform      |
 | `upstream_ref`    | Omitted                   | Pass the version as `UPSTREAM_REF`                                           |
 | `upstream_sha`    | Omitted                   | Pass the source commit as `UPSTREAM_SHA`                                     |
+
+Set `verify_binary`, for example to `manager`, if the Dockerfile cross-compiles. A wrong `GOARCH` otherwise gives an image that builds and scans without an error but does not start. The check supports the `386`, `amd64`, `arm` and `arm64` architectures.
 
 Keep secrets out of build arguments. Provenance can expose their values.
 

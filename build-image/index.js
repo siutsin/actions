@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdtempSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const { env } = process;
@@ -18,8 +18,28 @@ const platforms = env.INPUT_PLATFORMS.split(',');
 for (const platform of platforms)
   if (!/^linux\/\w+(\/\w+)?$/.test(platform))
     throw new Error('platforms must be a list such as linux/amd64,linux/arm64');
+// The e_machine values of the ELF header.
+const machines = { 386: 3, amd64: 62, arm: 40, arm64: 183 };
+const binary = env.INPUT_VERIFY_BINARY?.replace(/^\//, '');
+if (binary)
+  for (const platform of platforms)
+    if (!machines[platform.split('/')[1]]) throw new Error(`verify_binary does not support ${platform}`);
 const report = ['--severity', env.INPUT_REPORT_SEVERITY, ...(flag('REPORT_UNFIXED') ? [] : ['--ignore-unfixed'])];
 const fail = ['--severity', env.INPUT_FAIL_SEVERITY, ...(flag('FAIL_UNFIXED') ? [] : ['--ignore-unfixed'])];
+
+// Returns the file from the last layer that has it.
+const readFromImage = (layout, file) => {
+  const blob = (digest) => join(layout, 'blobs', digest.replace(':', '/'));
+  const json = (path) => JSON.parse(readFileSync(path, 'utf8'));
+  const { layers } = json(blob(json(join(layout, 'index.json')).manifests[0].digest));
+  for (const { digest } of layers.reverse()) {
+    const options = { maxBuffer: Infinity, stdio: ['ignore', 'pipe', 'ignore'] };
+    try {
+      return execFileSync('tar', ['-xOf', blob(digest), '--', file], options);
+    } catch {} // tar fails if the layer does not have the file.
+  }
+  throw new Error(`The image does not have the file ${file}`);
+};
 
 const args = [];
 if (env.INPUT_DOCKERFILE) args.push('--file', env.INPUT_DOCKERFILE);
@@ -62,6 +82,12 @@ for (const platform of platforms) {
   const layout = join(dir, platform.slice('linux/'.length).replace('/', '-'));
   const override = ['--override-arch', arch, ...(variant ? ['--override-variant', variant] : [])];
   run('skopeo', ...override, 'copy', `oci-archive:${archive}`, `oci:${layout}`);
+  if (binary) {
+    const header = readFromImage(layout, binary);
+    if (header.toString('latin1', 0, 4) !== '\x7fELF' || header.readUInt16LE(18) !== machines[arch])
+      throw new Error(`${binary} is not an ELF binary for ${platform}`);
+    console.log(`${binary} is built for ${platform}`);
+  }
   const scan = ['image', '--input', layout, '--scanners', env.INPUT_SCANNERS];
   run('trivy', ...scan, ...report);
   if (env.INPUT_FAIL_SEVERITY === 'none') continue;
