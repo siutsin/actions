@@ -18,7 +18,7 @@ The `github_token` input defaults to `${{ github.token }}`. If a push workflow m
 
 ## Auto-merge
 
-By default, the action merges at once and fails if a check is missing or pending. With `auto_merge: true`, it turns on the auto-merge of GitHub instead, so GitHub merges the PR as soon as all requirements are met. The repository must allow auto-merge. If the PR changes before the merge, GitHub waits for the checks of the new commit, but the action does not check its files again.
+By default, the action merges at once and fails if a check is missing or pending. With `auto_merge: true`, it turns on the auto-merge of GitHub instead, so GitHub merges the PR as soon as all requirements are met. The repository must allow auto-merge. GitHub only waits for the checks that branch protection or a ruleset requires. If the PR changes before the merge, GitHub waits for the checks of the new commit, but the action does not check its files again.
 
 A commit that lands between the last update of the release PR and its merge is in the release, but not in the changelog. To keep that time short, update the release PR on each push and again directly before the merge:
 
