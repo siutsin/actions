@@ -1,0 +1,49 @@
+name: Release PR
+description: Keep a PR with the next version and changelog, and create a GitHub release after its merge.
+
+inputs:
+  tag_prefix:
+    description: Text before the version in a tag.
+    default: v
+  release_name:
+    description: Name of the GitHub release. {tag} and {version} stand for the new tag and version.
+    default: "{tag}"
+  title:
+    description: Title of the PR and its commit. {tag} and {version} stand for the new tag and version.
+    default: "chore: release {tag}"
+  branch:
+    description: Branch for the PR. The action owns it and replaces its content.
+    default: automated/release
+  changelog:
+    description: Path of the changelog. It must exist.
+    default: CHANGELOG.md
+  sections:
+    description: Commit types that start a release, with their title in the changelog, one per line.
+    default: |
+      feat=Features
+      fix=Bug Fixes
+      perf=Performance Improvements
+      revert=Reverts
+  pending_label:
+    description: Label of a PR without a release.
+    default: "autorelease: pending"
+  tagged_label:
+    description: Label of a PR with a release.
+    default: "autorelease: tagged"
+  github_token:
+    description: Token that can write contents, issues and PRs. PRs and tags by the default token start no workflows.
+    default: ${{ github.token }}
+
+outputs:
+  release_created:
+    description: The value true if this run created a release. Empty otherwise.
+  tag_name:
+    description: Tag of the new release.
+  version:
+    description: Version of the new release, without the prefix.
+  pr_number:
+    description: Number of the open release PR.
+
+runs:
+  using: node24
+  main: index.js
