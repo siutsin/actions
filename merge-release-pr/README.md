@@ -43,6 +43,6 @@ jobs:
           github_token: ${{ secrets.RELEASE_TOKEN }}
 ```
 
-A commit can still land while GitHub waits for the checks. To exclude that too, require branches to be up to date before merging. If a check fails, auto-merge stays on, so GitHub merges the PR after a later update passes.
+A commit can still land while GitHub waits for the checks. If the repository requires branches to be up to date before merging, that cannot happen, but a release PR that is behind then waits for its next update. `release-pr` only updates it when the text of the PR changes. If a check fails, auto-merge stays on, so GitHub merges the PR after a later update passes.
 
 The token must not be the default one, because the merge must start the workflow that creates the release.
