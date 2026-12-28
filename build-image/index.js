@@ -94,7 +94,7 @@ for (const platform of platforms) {
   if (binary) {
     const header = readFromImage(layout, binary);
     if (header.toString('latin1', 0, 4) !== '\x7fELF' || header.readUInt16LE(18) !== machines[arch])
-      throw new Error(`${binary} is not an ELF binary for ${platform}`);
+      throw new Error(`${binary} is not a regular ELF file for ${platform}`);
     console.log(`${binary} is built for ${platform}`);
   }
   const scan = ['image', '--input', layout, '--scanners', env.INPUT_SCANNERS];

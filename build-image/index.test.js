@@ -160,8 +160,8 @@ test('accepts a binary that is built for each platform', () => {
 });
 
 for (const [name, file, content, message] of [
-  ['a binary for another architecture', 'app/manager', elf(62), /manager is not an ELF binary for linux\/arm64/],
-  ['a file that is not a binary', 'app/manager', 'script', /manager is not an ELF binary for linux\/arm64/],
+  ['a binary for another architecture', 'app/manager', elf(62), /manager is not a regular ELF file for linux\/arm64/],
+  ['a file that is not a binary', 'app/manager', 'script', /manager is not a regular ELF file for linux\/arm64/],
   ['a file that is not in the image', 'missing', elf(183), /does not have the file missing/],
 ]) {
   test(`withholds the archive for ${name}`, () => {

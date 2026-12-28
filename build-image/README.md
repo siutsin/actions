@@ -36,7 +36,7 @@ steps:
 | `upstream_ref`    | Omitted                   | Pass the version as `UPSTREAM_REF`                                           |
 | `upstream_sha`    | Omitted                   | Pass the source commit as `UPSTREAM_SHA`                                     |
 
-Set `verify_binary`, for example to `manager`, if the Dockerfile cross-compiles. A wrong `GOARCH` otherwise gives an image that builds and scans without an error but does not start. The check supports the `386`, `amd64`, `arm` and `arm64` architectures.
+Set `verify_binary`, for example to `manager`, if the Dockerfile cross-compiles. A wrong `GOARCH` otherwise gives an image that builds and scans without an error but does not start. Give the real path of the file, because the check does not follow links. It supports the `386`, `amd64`, `arm` and `arm64` architectures.
 
 Keep secrets out of build arguments. Provenance can expose their values.
 
