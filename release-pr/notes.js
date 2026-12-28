@@ -78,7 +78,7 @@ export function buildNotes({ commits, sections, server, repo, version, previousT
   ].join('\n\n\n');
 }
 
-const heading = /\n(?=## \[?v?\d+\.\d+\.\d+)/;
+const heading = /\n(?=###? \[?v?\d+\.\d+\.\d+)/;
 
 export function addNotes(changelog, notes) {
   const text = /^(##|$)/.test(changelog) ? `# Changelog\n\n${changelog}` : changelog;

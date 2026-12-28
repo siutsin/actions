@@ -108,6 +108,7 @@ test('adds the notes above the last release and reads them back', () => {
     ['# Changelog\n\n## [1.0.0](x) (y)\n\nOld.\n', `# Changelog\n\n${notes}\n\n## [1.0.0](x) (y)\n\nOld.\n`],
     ['# Changelog\n\nIntro.\n', `# Changelog\n\nIntro.\n\n${notes}\n`],
     ['', `# Changelog\n\n${notes}\n`],
+    ['# Log\n\n### [1.0.0](x) (y)\n', `# Log\n\n${notes}\n\n### [1.0.0](x) (y)\n`],
     ['## [1.0.0](x) (y)\n', `# Changelog\n\n${notes}\n\n## [1.0.0](x) (y)\n`],
   ]) {
     assert.equal(addNotes(before, notes), after);
