@@ -5,7 +5,8 @@ export function parseCommit({ sha, message }) {
   if (!match) return [];
   const [, type, scope = '', bang, subject] = match;
   const body = rest.join('\n');
-  const [, breaking = bang && subject] = /^BREAKING[ -]CHANGE: *(.+(?:\n.+)*)/m.exec(body) ?? [];
+  // The text ends at an empty line or the next footer, which can hold an email address.
+  const [, breaking = bang && subject] = /^BREAKING[ -]CHANGE: *(.+(?:\n(?![\w-]+(?:: | #)).+)*)/m.exec(body) ?? [];
   const [, releaseAs] = /^Release-As: *v?(\d+\.\d+\.\d+)\s*$/im.exec(body) ?? [];
   return [{ sha, type: type.toLowerCase(), scope, subject, breaking: breaking?.replaceAll('\n', ' '), releaseAs }];
 }
@@ -79,14 +80,15 @@ export function buildNotes({ commits, sections, server, repo, version, previousT
 const heading = /\n(?=## \[?v?\d+\.\d+\.\d+)/;
 
 export function addNotes(changelog, notes) {
-  const index = changelog.search(heading);
-  if (index < 0) return `${changelog.trim() || '# Changelog'}\n\n${notes}\n`;
-  return `${changelog.slice(0, index)}\n${notes}\n${changelog.slice(index)}`;
+  const text = /^(##|$)/.test(changelog) ? `# Changelog\n\n${changelog}` : changelog;
+  const index = text.search(heading);
+  if (index < 0) return `${text.trim()}\n\n${notes}\n`;
+  return `${text.slice(0, index)}\n${notes}\n${text.slice(index)}`;
 }
 
 // Returns the first release in the changelog.
 export function readNotes(changelog) {
-  const [, notes] = changelog.split(heading);
+  const [, notes] = `\n${changelog}`.split(heading);
   if (!notes) throw new Error('The changelog has no release');
   return { version: /\d+\.\d+\.\d+/.exec(notes)[0], notes: notes.trim() };
 }

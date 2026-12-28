@@ -28,7 +28,7 @@ No checkout is necessary. The runner needs `gh`, which GitHub-hosted runners hav
 
 PRs and tags by the default token start no other workflows. Use the token of a GitHub App with the same permissions if they must.
 
-To merge the PR on a schedule, use [`merge-release-pr`](../merge-release-pr).
+To merge the PR on a schedule, use [`merge-release-pr`](../merge-release-pr). It needs the default `changelog` and `pending_label`, and only accepts PRs by the repository owner or `github-actions[bot]`, so not by another GitHub App.
 
 ## What a run does
 

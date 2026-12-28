@@ -56,6 +56,13 @@ test('lists a breaking change of any type', () => {
   );
 });
 
+test('keeps the footers after a breaking change out of the text', () => {
+  const footers = 'Co-authored-by: A <a@example.com>\nSigned-off-by: B <b@example.com>\nRefs #1\nRelease-As: 2.0.0';
+  const [commit] = parse(`fix: a\n\nBREAKING CHANGE: two\nlines\n${footers}`);
+  assert.equal(commit.breaking, 'two lines');
+  assert.equal(commit.releaseAs, '2.0.0');
+});
+
 test('lists a commit that sets the version', () => {
   assert.match(build('chore: a\n\nRelease-As: v2.0.0'), /### Miscellaneous\n\n\* a /);
 });
@@ -91,9 +98,11 @@ test('adds the notes above the last release and reads them back', () => {
     ['# Changelog\n\n## [1.0.0](x) (y)\n\nOld.\n', `# Changelog\n\n${notes}\n\n## [1.0.0](x) (y)\n\nOld.\n`],
     ['# Changelog\n\nIntro.\n', `# Changelog\n\nIntro.\n\n${notes}\n`],
     ['', `# Changelog\n\n${notes}\n`],
+    ['## [1.0.0](x) (y)\n', `# Changelog\n\n${notes}\n\n## [1.0.0](x) (y)\n`],
   ]) {
     assert.equal(addNotes(before, notes), after);
     assert.deepEqual(readNotes(after), { version: '1.0.1', notes });
   }
+  assert.equal(readNotes(`${notes}\n\n## [1.0.0](x) (y)\n`).notes, notes);
   assert.throws(() => readNotes('# Changelog\n'), /no release/);
 });
