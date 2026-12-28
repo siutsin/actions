@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { runOnFakeRunner } from '../lib/fake-runner.js';
 
-// An OCI layout for each architecture. The first layer has app/manager and the last one has the file `last`.
+// An OCI layout for each architecture. The first layer has app/manager and the last one has the entry `last`.
 function writeLayouts(path, binaries, last) {
   for (const [arch, content] of Object.entries(binaries)) {
     const dir = path(`layouts/${arch}`);
@@ -15,8 +15,8 @@ function writeLayouts(path, binaries, last) {
       [last, ''],
     ].map(([name, data], index) => {
       const root = join(dir, `root-${index}`);
-      mkdirSync(join(root, dirname(name)), { recursive: true });
-      writeFileSync(join(root, name), data);
+      mkdirSync(join(root, name.endsWith('/') ? name : dirname(name)), { recursive: true });
+      if (!name.endsWith('/')) writeFileSync(join(root, name), data);
       execFileSync('tar', ['-czf', join(dir, `blobs/sha256/layer-${index}`), '-C', root, name]);
       return { digest: `sha256:layer-${index}` };
     });
@@ -172,8 +172,8 @@ for (const [name, file, content, message] of [
   });
 }
 
-for (const last of ['app/.wh.manager', '.wh.app', 'app/.wh..wh..opq', '.wh..wh..opq']) {
-  test(`does not accept a binary that the whiteout ${last} deletes`, () => {
+for (const last of ['app/.wh.manager', '.wh.app', 'app/.wh..wh..opq', '.wh..wh..opq', 'app', 'app/manager/']) {
+  test(`does not accept a binary that the entry ${last} hides`, () => {
     const binaries = { amd64: elf(62), arm64: elf(183) };
     const { status, stderr, read } = run({ INPUT_VERIFY_BINARY: 'app/manager' }, binaries, last);
     assert.equal(status, 1);

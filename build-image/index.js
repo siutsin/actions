@@ -27,13 +27,15 @@ if (binary)
 const report = ['--severity', env.INPUT_REPORT_SEVERITY, ...(flag('REPORT_UNFIXED') ? [] : ['--ignore-unfixed'])];
 const fail = ['--severity', env.INPUT_FAIL_SEVERITY, ...(flag('FAIL_UNFIXED') ? [] : ['--ignore-unfixed'])];
 
-// Whiteouts are empty files that tell that a layer deletes a path of the layers below it.
-const whiteouts = (file) => {
+// Entries that hide the file in the layers below: a whiteout, which marks a deleted path, a parent
+// that is not a directory any more, or a directory in place of the file.
+const hiddenBy = (file) => {
   const parts = file.split('/');
-  return parts.flatMap((name, index) => {
+  const entries = parts.flatMap((name, index) => {
     const parent = parts.slice(0, index);
-    return [`.wh.${name}`, '.wh..wh..opq'].map((entry) => [...parent, entry].join('/'));
+    return [`.wh.${name}`, '.wh..wh..opq', name].map((entry) => [...parent, entry].join('/'));
   });
+  return [...entries, `${file}/`];
 };
 
 // Returns the file from the last layer that has it.
@@ -45,7 +47,7 @@ const readFromImage = (layout, file) => {
   for (const { digest } of layers.reverse()) {
     const names = tar('-tf', blob(digest)).toString().split('\n');
     if (names.includes(file)) return tar('-xOf', blob(digest), '--', file);
-    if (whiteouts(file).some((name) => names.includes(name))) break;
+    if (hiddenBy(file).some((name) => names.includes(name))) break;
   }
   throw new Error(`The image does not have the file ${file}`);
 };
