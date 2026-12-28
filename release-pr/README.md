@@ -35,7 +35,7 @@ To merge the PR on a schedule, use [`merge-release-pr`](../merge-release-pr). It
 1. It looks for merged PRs of its branch that still have the pending label. For each one, it reads the version and the text from the changelog in the merge commit, creates the tag and the release on that commit, and changes the label.
 2. It reads the commits since the last tag. If at least one is worth a release, it creates the PR or updates the open one.
 
-If a run stops between the release and the change of the label, the next run completes the work and sets the outputs again.
+If a run stops between the release and the change of the label, the next run completes the work and sets the outputs again. If the release is complete but the PR for the next version fails, the action only warns, so that the jobs that publish the release still run.
 
 ## Next version
 

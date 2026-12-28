@@ -149,6 +149,17 @@ test('releases a merged PR and then looks for newer commits', () => {
   assert.equal(output, releaseOutput);
 });
 
+test('succeeds after a release even if the next PR fails', () => {
+  const { status, log, output } = run({ answers: { [closed]: [merged] }, fail: 'GET compare/' });
+  assert.equal(status, 0);
+  assert.deepEqual(log, released);
+  assert.equal(output, releaseOutput);
+});
+
+test('fails if there is no release and the PR fails', () => {
+  assert.equal(run({ fail: 'GET compare/' }).status, 1);
+});
+
 test('ignores other closed PRs', () => {
   const others = [
     pr({ merged_at: null }),

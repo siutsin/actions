@@ -99,5 +99,12 @@ function updatePr() {
 }
 
 const merged = findPrs({ state: 'closed', sort: 'updated', direction: 'desc', per_page: '100' });
-for (const pr of merged.filter((item) => item.merged_at && hasLabel(item, pending)).reverse()) release(pr);
-updatePr();
+const waiting = merged.filter((item) => item.merged_at && hasLabel(item, pending)).reverse();
+waiting.forEach(release);
+try {
+  updatePr();
+} catch (error) {
+  // A failed step would stop the jobs that publish the new release, and no later run starts them again.
+  if (!waiting.length) throw error;
+  console.log(`::warning::The release is complete, but the next PR failed: ${error.message.split('\n')[0]}`);
+}
