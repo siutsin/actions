@@ -6,9 +6,12 @@ Keeps a PR open with the next version and its changelog. After somebody merges t
 
 ```yaml
 on:
-  schedule:
-    - cron: '0 2 * * 1'
+  push:
+    branches: [main, master]
   workflow_dispatch:
+
+concurrency:
+  group: release
 
 jobs:
   release:
@@ -24,9 +27,11 @@ jobs:
         id: release
 ```
 
-No checkout is necessary. The runner needs `gh`, which GitHub-hosted runners have. The action always works on the default branch, whatever branch starts the run. Give the job a `concurrency` group if two runs can overlap.
+No checkout is necessary. The runner needs `gh`, which GitHub-hosted runners have. The action always works on the default branch, whatever branch starts the run.
 
-PRs and tags by the default token start no other workflows. Use the token of a GitHub App with the same permissions if they must.
+Run it on each push, so that the PR is always complete. A commit that arrives between the last run and the merge of the PR is in the new tag, but in no changelog, and it does not count for the version.
+
+The default token can only create PRs if the repository setting **Allow GitHub Actions to create and approve pull requests** is on. PRs and tags by this token start no other workflows. Use the token of a GitHub App with the same permissions if they must, or if the setting is off.
 
 To merge the PR on a schedule, use [`merge-release-pr`](../merge-release-pr). It needs the default `changelog` and `pending_label`, and only accepts PRs by the repository owner or `github-actions[bot]`, so not by another GitHub App.
 
