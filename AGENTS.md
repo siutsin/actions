@@ -4,7 +4,7 @@
 
 - This repository holds reusable GitHub Actions. Other repositories run them, so keep changes backward compatible.
 - The goal is to depend on fewer third-party actions. First use the tools on the runner, such as `gh` and Node.js, and the actions of GitHub. Add a third-party action only if our own code would be much larger, and list it with the reason in the root `README.md`.
-- Actions made by GitHub (`actions/*`) are trusted and do not count as third-party. Use them directly, and do not write our own version.
+- Actions made by GitHub (`actions/*` and `github/*`) are trusted and do not count as third-party. Use them directly, and do not write our own version.
 - Do not revert unrelated local changes.
 
 ## Actions
