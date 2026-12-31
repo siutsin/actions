@@ -102,7 +102,7 @@ The exact limits of the Claude findings signal, as implemented:
 | `fail_on_timeout`         | `true`                    | Set to `false` to pass with a warning when a provider has not finished within `wait_minutes`                           |
 | `review_drafts`           | `false`                   | Whether to review draft PRs                                                                                            |
 | `allowed_roles`           | `OWNER`                   | Whose PRs Claude accepts: a comma-separated list of `OWNER`, `MEMBER` and `COLLABORATOR`                               |
-| `allowed_bots`            | None                      | Comma-separated list of bots that Claude accepts, such as `renovate`                                                   |
+| `allowed_bots`            | None                      | Comma-separated bots Claude accepts as the sender on a human PR, such as `renovate`. Bot-authored PRs skip review      |
 | `model`                   | `claude-sonnet-5-6`       | Claude model. Only when `claude` is enabled                                                                            |
 | `effort`                  | `high`                    | Effort level. Empty uses the default of the model. Only when `claude` is enabled                                       |
 | `max_turns`               | `30`                      | Most turns per run. Empty sets no limit. Only when `claude` is enabled                                                 |

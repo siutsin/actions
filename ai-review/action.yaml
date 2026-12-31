@@ -21,7 +21,7 @@ inputs:
     description: Whose PRs Claude accepts. A comma-separated list of OWNER, MEMBER and COLLABORATOR.
     default: OWNER
   allowed_bots:
-    description: A comma-separated list of bots that Claude accepts, such as renovate. All other bots are skipped.
+    description: A comma-separated list of bots Claude accepts as the sender on a human PR, such as renovate. Bot-authored PRs always skip review.
     default: ""
   model:
     description: Claude model.
