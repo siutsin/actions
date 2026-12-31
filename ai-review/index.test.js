@@ -61,7 +61,7 @@ const prEvent = (fields = {}) => ({
 });
 const verdictComment = (sha = 'abc123', unresolved = false) => ({
   user: { login: 'chatgpt-codex-connector[bot]' },
-  body: `<!-- codex-review-state:v1 ${JSON.stringify({ code_review: { commit_sha: sha }, has_unresolved_findings: unresolved })} -->`,
+  body: `<!-- codex-review-state:v1 ${JSON.stringify({ code_review: { commit_sha: sha, status: 'completed', has_unresolved_findings: unresolved } })} -->`,
   created_at: '2026-01-01T00:05:00.000Z',
 });
 const claudeSummary = {

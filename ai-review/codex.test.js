@@ -8,8 +8,10 @@ const state = (fields) => `<!-- codex-review-state:v1 ${JSON.stringify(fields)} 
 const comment = (body, login = 'chatgpt-codex-connector[bot]') => ({ user: { login }, body });
 
 test('parses a nested verdict', () => {
-  const body = `Please look. ${state({ code_review: { commit_sha: head }, has_unresolved_findings: true })}`;
-  assert.deepEqual(parseState(body), { code_review: { commit_sha: head }, has_unresolved_findings: true });
+  const body = `Please look. ${state({ code_review: { commit_sha: head, status: 'completed', has_unresolved_findings: true } })}`;
+  assert.deepEqual(parseState(body), {
+    code_review: { commit_sha: head, status: 'completed', has_unresolved_findings: true },
+  });
 });
 test('no marker means no verdict', () => {
   assert.equal(parseState("Didn't find any major issues"), null);
@@ -20,7 +22,7 @@ test('broken JSON means no verdict', () => {
 
 test('a clean verdict for the head', () => {
   const got = verdictFor(
-    [comment(state({ code_review: { commit_sha: head }, has_unresolved_findings: false }))],
+    [comment(state({ code_review: { commit_sha: head, status: 'completed', has_unresolved_findings: false } }))],
     botLogin,
     head,
   );
@@ -28,7 +30,7 @@ test('a clean verdict for the head', () => {
 });
 test('a findings verdict for the head', () => {
   const got = verdictFor(
-    [comment(state({ code_review: { commit_sha: head }, has_unresolved_findings: true }))],
+    [comment(state({ code_review: { commit_sha: head, status: 'completed', has_unresolved_findings: true } }))],
     botLogin,
     head,
   );
@@ -37,8 +39,8 @@ test('a findings verdict for the head', () => {
 test('the last verdict for the head wins', () => {
   const got = verdictFor(
     [
-      comment(state({ code_review: { commit_sha: head }, has_unresolved_findings: false })),
-      comment(state({ code_review: { commit_sha: head }, has_unresolved_findings: true })),
+      comment(state({ code_review: { commit_sha: head, status: 'completed', has_unresolved_findings: false } })),
+      comment(state({ code_review: { commit_sha: head, status: 'completed', has_unresolved_findings: true } })),
     ],
     botLogin,
     head,
@@ -46,12 +48,20 @@ test('the last verdict for the head wins', () => {
   assert.deepEqual(got, { hasUnresolvedFindings: true });
 });
 test('a verdict for the head without the findings flag does not count', () => {
-  const got = verdictFor([comment(state({ code_review: { commit_sha: head } }))], botLogin, head);
+  const got = verdictFor([comment(state({ code_review: { commit_sha: head, status: 'completed' } }))], botLogin, head);
+  assert.equal(got, null);
+});
+test('a failed review for the head does not count', () => {
+  const got = verdictFor(
+    [comment(state({ code_review: { commit_sha: head, status: 'failed', has_unresolved_findings: false } }))],
+    botLogin,
+    head,
+  );
   assert.equal(got, null);
 });
 test('verdicts for older commits do not count', () => {
   const got = verdictFor(
-    [comment(state({ code_review: { commit_sha: 'old999' }, has_unresolved_findings: true }))],
+    [comment(state({ code_review: { commit_sha: 'old999', status: 'completed', has_unresolved_findings: true } }))],
     botLogin,
     head,
   );
@@ -73,7 +83,7 @@ test('the bot login ignores case and the [bot] suffix', () => {
   const got = verdictFor(
     [
       comment(
-        state({ code_review: { commit_sha: head }, has_unresolved_findings: false }),
+        state({ code_review: { commit_sha: head, status: 'completed', has_unresolved_findings: false } }),
         'ChatGPT-Codex-Connector[bot]',
       ),
     ],

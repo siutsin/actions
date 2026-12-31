@@ -21,9 +21,15 @@ export function verdictFor(comments, botLogin, headSha) {
     if (botName(comment.user.login) !== botLogin) continue;
     const state = parseState(comment.body);
     if (!state) continue;
-    const sha = state.code_review?.commit_sha;
-    if (sha === headSha && typeof state.has_unresolved_findings === 'boolean')
-      verdict = { hasUnresolvedFindings: state.has_unresolved_findings };
+    // The verdict fields live inside code_review, next to status. Only a
+    // completed review counts. A failed review never is a verdict.
+    const review = state.code_review;
+    if (
+      review?.commit_sha === headSha &&
+      review?.status === 'completed' &&
+      typeof review.has_unresolved_findings === 'boolean'
+    )
+      verdict = { hasUnresolvedFindings: review.has_unresolved_findings };
   }
   return verdict;
 }
