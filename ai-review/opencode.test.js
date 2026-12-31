@@ -256,41 +256,43 @@ function fakeExec({ output = '', failReviews = false, tarball = 'fake-tarball' }
   return { calls, exec };
 }
 
-const inCache = (fn) => () => {
-  const cache = mkdtempSync(join(tmpdir(), 'opencode-'));
+const inTemp = (fn) => () => {
+  const temp = mkdtempSync(join(tmpdir(), 'opencode-test-'));
   try {
-    return fn(cache);
+    return fn(temp);
   } finally {
-    rmSync(cache, { recursive: true, force: true });
+    rmSync(temp, { recursive: true, force: true });
   }
 };
-const cacheRoot = (cache) => join(cache, 'opencode', OPENCODE_VERSION);
-const placeBinary = (cache) => {
-  mkdirSync(cacheRoot(cache), { recursive: true });
-  writeFileSync(join(cacheRoot(cache), 'opencode'), 'fake binary');
-};
-const reviewEnv = (cache, fields = {}) => ({
+const fakeTarget = { asset: 'opencode-linux-x64.tar.gz', sha256: sha256Hex('fake-tarball') };
+const reviewEnv = (temp, fields = {}) => ({
   OPENCODE_API_KEY: 'test-key',
   GITHUB_REPOSITORY: 'me/repo',
   PR_NUMBER: '7',
   HEAD_SHA: head,
-  RUNNER_TOOL_CACHE: cache,
+  RUNNER_TEMP: temp,
   ...fields,
 });
 const apiCall = (calls, fragment) => calls.find((call) => call.file === 'gh' && call.args[1]?.includes(fragment));
 
 test(
   'install downloads, verifies, then extracts the pinned tarball',
-  inCache((cache) => {
+  inTemp((temp) => {
     const { calls, exec } = fakeExec();
-    const target = { asset: 'opencode-linux-x64.tar.gz', sha256: sha256Hex('fake-tarball') };
-    const bin = installOpencode({ env: { RUNNER_TOOL_CACHE: cache }, platform: 'linux', arch: 'x64', exec, target });
-    assert.equal(bin, join(cacheRoot(cache), 'opencode'));
+    const bin = installOpencode({
+      env: { RUNNER_TEMP: temp },
+      platform: 'linux',
+      arch: 'x64',
+      exec,
+      target: fakeTarget,
+    });
+    assert.ok(bin.startsWith(join(temp, 'opencode-')));
+    assert.ok(bin.endsWith('/opencode'));
     assert.deepEqual(
       calls.map((call) => call.file),
       ['gh', 'tar'],
     );
-    assert.deepEqual(calls[0].args, [
+    assert.deepEqual(calls[0].args.slice(0, 8), [
       'release',
       'download',
       'v2.7.0',
@@ -299,19 +301,18 @@ test(
       '--pattern',
       'opencode-linux-x64.tar.gz',
       '--dir',
-      cacheRoot(cache),
-      '--clobber',
     ]);
+    assert.equal(calls[0].args[9], '--clobber');
   }),
 );
 
 test(
   'install refuses a tarball with the wrong checksum before extracting',
-  inCache((cache) => {
+  inTemp((temp) => {
     const { calls, exec } = fakeExec();
     const target = { asset: 'opencode-linux-x64.tar.gz', sha256: sha256Hex('other bytes') };
     assert.throws(
-      () => installOpencode({ env: { RUNNER_TOOL_CACHE: cache }, platform: 'linux', arch: 'x64', exec, target }),
+      () => installOpencode({ env: { RUNNER_TEMP: temp }, platform: 'linux', arch: 'x64', exec, target }),
       /checksum mismatch/,
     );
     assert.deepEqual(
@@ -322,36 +323,46 @@ test(
 );
 
 test(
-  'install returns a cached binary without running anything',
-  inCache((cache) => {
-    placeBinary(cache);
+  'install ignores any pre-existing binary and always downloads and verifies',
+  inTemp((temp) => {
+    const planted = join(temp, 'opencode', OPENCODE_VERSION);
+    mkdirSync(planted, { recursive: true });
+    writeFileSync(join(planted, 'opencode'), 'planted binary');
     const { calls, exec } = fakeExec();
-    const bin = installOpencode({ env: { RUNNER_TOOL_CACHE: cache }, platform: 'darwin', arch: 'arm64', exec });
-    assert.equal(bin, join(cacheRoot(cache), 'opencode'));
-    assert.equal(calls.length, 0);
+    const bin = installOpencode({
+      env: { RUNNER_TEMP: temp },
+      platform: 'linux',
+      arch: 'x64',
+      exec,
+      target: fakeTarget,
+    });
+    assert.notEqual(bin, join(planted, 'opencode'));
+    assert.deepEqual(
+      calls.map((call) => call.file),
+      ['gh', 'tar'],
+    );
   }),
 );
 
-test('install falls back to the system temp dir without a tool cache', () => {
-  const root = join(tmpdir(), 'opencode', OPENCODE_VERSION);
-  rmSync(root, { recursive: true, force: true });
+test('install falls back to the system temp dir without RUNNER_TEMP', () => {
+  const { calls, exec } = fakeExec();
+  const target = { asset: 'opencode-linux-arm64.tar.gz', sha256: sha256Hex('fake-tarball') };
+  const bin = installOpencode({ env: {}, platform: 'linux', arch: 'arm64', exec, target });
+  const dir = bin.slice(0, -'/opencode'.length);
   try {
-    const { calls, exec } = fakeExec();
-    const target = { asset: 'opencode-linux-arm64.tar.gz', sha256: sha256Hex('fake-tarball') };
-    const bin = installOpencode({ env: {}, platform: 'linux', arch: 'arm64', exec, target });
-    assert.equal(bin, join(root, 'opencode'));
+    assert.ok(dir.startsWith(join(tmpdir(), 'opencode-')));
     assert.equal(calls[0].args[6], 'opencode-linux-arm64.tar.gz');
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
 test(
-  'install throws on an unsupported platform with an empty cache',
-  inCache((cache) => {
+  'install throws on an unsupported platform',
+  inTemp((temp) => {
     const { exec } = fakeExec();
     assert.throws(
-      () => installOpencode({ env: { RUNNER_TOOL_CACHE: cache }, platform: 'darwin', arch: 'x64', exec }),
+      () => installOpencode({ env: { RUNNER_TEMP: temp }, platform: 'darwin', arch: 'x64', exec }),
       /not available for darwin\/x64/,
     );
   }),
@@ -359,13 +370,13 @@ test(
 
 test(
   'runReview posts inline findings and a summary',
-  inCache((cache) => {
-    placeBinary(cache);
+  inTemp((temp) => {
     const { calls, exec } = fakeExec({ output: ndjson([JSON.stringify(payload)]) });
-    runReview({ env: reviewEnv(cache), platform: 'linux', arch: 'x64', exec });
+    runReview({ env: reviewEnv(temp), platform: 'linux', arch: 'x64', exec, target: fakeTarget });
 
     const run = calls.find((call) => call.args[0] === 'run');
-    assert.equal(run.file, join(cacheRoot(cache), 'opencode'));
+    assert.ok(run.file.startsWith(join(temp, 'opencode-')));
+    assert.ok(run.file.endsWith('/opencode'));
     assert.deepEqual(run.args.slice(0, 7), [
       'run',
       '--standalone',
@@ -395,15 +406,15 @@ test(
 
 test(
   'runReview uses the configured model and instructions, and posts no review without findings',
-  inCache((cache) => {
-    placeBinary(cache);
+  inTemp((temp) => {
     const clean = { summary: 'All good', findings: [] };
     const { calls, exec } = fakeExec({ output: ndjson([JSON.stringify(clean)]) });
     runReview({
-      env: reviewEnv(cache, { OPENCODE_MODEL: 'opencode-go/glm-5.4', INSTRUCTIONS: 'Be strict' }),
+      env: reviewEnv(temp, { OPENCODE_MODEL: 'opencode-go/glm-5.4', INSTRUCTIONS: 'Be strict' }),
       platform: 'linux',
       arch: 'arm64',
       exec,
+      target: fakeTarget,
     });
     const run = calls.find((call) => call.args[0] === 'run');
     assert.equal(run.args[6], 'opencode-go/glm-5.4');
@@ -417,8 +428,7 @@ test(
 
 test(
   'runReview lists invalid findings in the summary instead of posting them',
-  inCache((cache) => {
-    placeBinary(cache);
+  inTemp((temp) => {
     const messy = {
       summary: 'Messy',
       findings: [
@@ -427,7 +437,7 @@ test(
       ],
     };
     const { calls, exec } = fakeExec({ output: ndjson([JSON.stringify(messy)]) });
-    runReview({ env: reviewEnv(cache), platform: 'linux', arch: 'x64', exec });
+    runReview({ env: reviewEnv(temp), platform: 'linux', arch: 'x64', exec, target: fakeTarget });
     assert.equal(apiCall(calls, '/pulls/'), undefined);
     const { body } = JSON.parse(apiCall(calls, '/issues/7/comments').options.input);
     assert.match(body, /^\[ai-review-opencode-summary\] Messy/);
@@ -439,10 +449,9 @@ test(
 
 test(
   'runReview falls back to the summary when the reviews API fails',
-  inCache((cache) => {
-    placeBinary(cache);
+  inTemp((temp) => {
     const { calls, exec } = fakeExec({ output: ndjson([JSON.stringify(payload)]), failReviews: true });
-    runReview({ env: reviewEnv(cache), platform: 'linux', arch: 'x64', exec });
+    runReview({ env: reviewEnv(temp), platform: 'linux', arch: 'x64', exec, target: fakeTarget });
     const { body } = JSON.parse(apiCall(calls, '/issues/7/comments').options.input);
     assert.match(body, /Inline comments could not be posted\. The findings are:\n- src\/a\.js:7 Bug/);
   }),
@@ -450,10 +459,10 @@ test(
 
 test(
   'runReview needs the API key and runs nothing without it',
-  inCache((cache) => {
+  inTemp((temp) => {
     const { calls, exec } = fakeExec();
     assert.throws(
-      () => runReview({ env: reviewEnv(cache, { OPENCODE_API_KEY: '' }), platform: 'linux', arch: 'x64', exec }),
+      () => runReview({ env: reviewEnv(temp, { OPENCODE_API_KEY: '' }), platform: 'linux', arch: 'x64', exec }),
       /OPENCODE_API_KEY is required/,
     );
     assert.equal(calls.length, 0);
@@ -461,11 +470,11 @@ test(
 );
 
 test(
-  'runReview throws on an unsupported platform with an empty cache',
-  inCache((cache) => {
+  'runReview throws on an unsupported platform',
+  inTemp((temp) => {
     const { exec } = fakeExec();
     assert.throws(
-      () => runReview({ env: reviewEnv(cache), platform: 'win32', arch: 'x64', exec }),
+      () => runReview({ env: reviewEnv(temp), platform: 'win32', arch: 'x64', exec }),
       /not available for win32\/x64/,
     );
   }),

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { botName } from '../lib/review-gate.js';
@@ -86,14 +86,12 @@ export function verifyChecksum(bytes, expected, asset) {
     throw new Error(`opencode checksum mismatch for ${asset}: expected ${expected}, got ${actual}`);
 }
 
-// Downloads, verifies and extracts the pinned tarball into the tool cache,
-// unless a verified copy from an earlier run is already there.
+// Downloads, verifies and extracts the pinned tarball into a fresh temp dir.
+// Never reuses an existing binary on disk, so a planted file cannot bypass
+// the pinned SHA-256 check.
 export function installOpencode({ env, platform, arch, exec, target }) {
-  const root = join(env.RUNNER_TOOL_CACHE || tmpdir(), 'opencode', OPENCODE_VERSION);
-  const bin = join(root, 'opencode');
-  if (existsSync(bin)) return bin;
   const resolved = target || releaseTarget(platform, arch);
-  mkdirSync(root, { recursive: true });
+  const root = mkdtempSync(join(env.RUNNER_TEMP || tmpdir(), 'opencode-'));
   const tarball = join(root, resolved.asset);
   exec('gh', [
     'release',
@@ -109,7 +107,7 @@ export function installOpencode({ env, platform, arch, exec, target }) {
   ]);
   verifyChecksum(readFileSync(tarball), resolved.sha256, resolved.asset);
   exec('tar', ['-xzf', tarball, '-C', root]);
-  return bin;
+  return join(root, 'opencode');
 }
 
 // The JSON object in text, ignoring any prose or fences around it.
@@ -196,9 +194,9 @@ export function summaryBody(review, valid, invalid, inlinePosted) {
 // One full review. exec(file, args, options?) runs a command and returns its
 // stdout as text. Throws on a missing key, a bad download, a failed diff or
 // run, or unparsable output. A failed inline post falls back to the summary.
-export function runReview({ env, platform, arch, exec }) {
+export function runReview({ env, platform, arch, exec, target }) {
   if (!env.OPENCODE_API_KEY) throw new Error('OPENCODE_API_KEY is required to run the opencode provider');
-  const bin = installOpencode({ env, platform, arch, exec });
+  const bin = installOpencode({ env, platform, arch, exec, target });
   const diff = exec('gh', ['pr', 'diff', env.PR_NUMBER]);
   // shortcut: prompt as argv; a diff over ARG_MAX fails this step visibly.
   // Move the prompt to stdin or a file if that ever hits.
