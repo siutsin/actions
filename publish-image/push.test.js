@@ -10,6 +10,7 @@ const digests = {
   dockerSingle: 'sha256:9c70ffaa1e06350b6bdf959e8c3e87efa383b2808d2584a8cee2a12ab49d9dd3',
   ociSingle: 'sha256:6ece6defe7067e1c5455a7720c1189ad30f7f8efe78587bd7c06e64a80fe7770',
   omittedList: 'sha256:cf4c42c557c39823449a4262397a055b8e771692e26d2bbccba778ae3121e43e',
+  zstdList: 'sha256:79d962f38448e05e18577140e277b0c1423afd96b8063bf0c6d635352c4fe485',
 };
 
 function push(overrides) {
@@ -52,13 +53,14 @@ if (process.env.GH_TOKEN) process.exit(1);
 require('node:fs').appendFileSync('${path('log')}', process.argv.slice(2).join(' ') + '\\n');
 if (process.argv[2] === 'inspect') {
   const modes = {
-    'oci-list': ['{"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[{"digest":"sha256:aaa"}]}', ''],
-    'oci-single': ['{"schemaVersion":2,"layers":[]}', ''],
+    'oci-list': ['{"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[{"digest":"sha256:aaa"}]}', '{"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[{"digest":"sha256:aaa"}]}'],
+    'oci-single': ['{"schemaVersion":2,"layers":[]}', '{"schemaVersion":2,"layers":[]}'],
     'docker-convert': ['{"mediaType":"application/vnd.docker.distribution.manifest.list.v2+json","manifests":[{"digest":"sha256:aaa"}]}', '{"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[{"digest":"sha256:aaa"}]}'],
     'docker-keep': ['{"mediaType":"application/vnd.docker.distribution.manifest.list.v2+json","manifests":[{"digest":"sha256:aaa"}]}', '{"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[{"digest":"sha256:bbb"}]}'],
     'docker-single': ['{"mediaType":"application/vnd.docker.distribution.manifest.v2+json","layers":[]}', '{"mediaType":"application/vnd.oci.image.manifest.v1+json","layers":[]}'],
     'omitted-convert': ['{"manifests":[{"digest":"sha256:aaa"}]}', '{"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[{"digest":"sha256:aaa"}]}'],
     'omitted-keep': ['{"manifests":[{"digest":"sha256:aaa"}]}', '{"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[{"digest":"sha256:bbb"}]}'],
+    'zstd-normalised': ['{"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[{"mediaType":"application/vnd.oci.image.manifest.v1+json","digest":"sha256:aaa","platform":{"architecture":"amd64","os":"linux"}}]}', '{"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[{"mediaType":"application/vnd.oci.image.manifest.v1+json","digest":"sha256:aaa","platform":{"architecture":"amd64","os":"linux"},"annotations":{"io.github.containers.compression.zstd":"true"}}]}'],
   };
   const [original, converted] = modes[process.env.MODE || 'oci-list'];
   process.stdout.write(process.argv.at(-1).endsWith('converted.tar') ? converted : original);
@@ -86,18 +88,21 @@ for (const overrides of [
     assert.equal(output, `home=${home}\nimage=ghcr.io/owner/repo/app\ndigest=${digests.ociList}\n`);
     assert.deepEqual(log, [
       'inspect --raw oci-archive:/image.tar',
-      `copy --all --preserve-digests --authfile ${home}/.docker/config.json oci-archive:/image.tar docker://ghcr.io/owner/repo/app@${digests.ociList}`,
+      `copy --all oci-archive:/image.tar oci-archive:${home}/converted.tar`,
+      `inspect --raw oci-archive:${home}/converted.tar`,
+      `copy --all --preserve-digests --authfile ${home}/.docker/config.json oci-archive:${home}/converted.tar docker://ghcr.io/owner/repo/app@${digests.ociList}`,
     ]);
   });
 }
 
-for (const [mode, digest, convertedUsed, attempted] of [
-  ['docker-convert', digests.ociList, true, true],
-  ['docker-keep', digests.dockerList, false, true],
-  ['docker-single', digests.dockerSingle, false, true],
-  ['oci-single', digests.ociSingle, false, false],
-  ['omitted-convert', digests.ociList, true, true],
-  ['omitted-keep', digests.omittedList, false, true],
+for (const [mode, digest, convertedUsed] of [
+  ['docker-convert', digests.ociList, true],
+  ['docker-keep', digests.dockerList, false],
+  ['docker-single', digests.dockerSingle, false],
+  ['oci-single', digests.ociSingle, true],
+  ['omitted-convert', digests.ociList, true],
+  ['omitted-keep', digests.omittedList, false],
+  ['zstd-normalised', digests.zstdList, true],
 ]) {
   test(`publishes the ${convertedUsed ? 'converted copy' : 'original'} for ${mode}`, () => {
     const { status, log, read, stderr } = push({ MODE: mode });
@@ -106,13 +111,11 @@ for (const [mode, digest, convertedUsed, attempted] of [
     const home = output.split('\n')[0].slice(5);
     const source = convertedUsed ? `oci-archive:${home}/converted.tar` : 'oci-archive:/image.tar';
     assert.equal(output, `home=${home}\nimage=ghcr.io/owner/repo/app\ndigest=${digest}\n`);
-    const expected = ['inspect --raw oci-archive:/image.tar'];
-    if (attempted) {
-      expected.push(
-        `copy --all oci-archive:/image.tar oci-archive:${home}/converted.tar`,
-        `inspect --raw oci-archive:${home}/converted.tar`,
-      );
-    }
+    const expected = [
+      'inspect --raw oci-archive:/image.tar',
+      `copy --all oci-archive:/image.tar oci-archive:${home}/converted.tar`,
+      `inspect --raw oci-archive:${home}/converted.tar`,
+    ];
     expected.push(
       `copy --all --preserve-digests --authfile ${home}/.docker/config.json ${source} docker://ghcr.io/owner/repo/app@${digest}`,
     );

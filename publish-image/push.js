@@ -1,7 +1,6 @@
-import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pushArchive } from '../lib/push-archive.js';
 
 const image = process.env.IMAGE.toLowerCase();
 const { VERSION, BUILD_TAG, GH_TOKEN, GITHUB_ACTOR, ARCHIVE, OVERWRITE, RUNNER_TEMP, GITHUB_OUTPUT } = process.env;
@@ -57,32 +56,5 @@ const home = mkdtempSync(join(RUNNER_TEMP, 'ghcr-'));
 mkdirSync(join(home, '.docker'));
 const file = join(home, '.docker', 'config.json');
 writeFileSync(file, JSON.stringify({ auths: { 'ghcr.io': { auth } } }), { mode: 0o600 });
-const archive = `oci-archive:${ARCHIVE}`;
-const raw = execFileSync('skopeo', ['inspect', '--raw', archive]);
-const children = (text) => {
-  const list = JSON.parse(text).manifests;
-  return list ? list.map((manifest) => manifest.digest) : [`sha256:${createHash('sha256').update(text).digest('hex')}`];
-};
-let source = archive;
-let digest = `sha256:${createHash('sha256').update(raw).digest('hex')}`;
-// A Docker top-level type, and a BuildKit OCI index with no mediaType at all, must become an OCI index for some
-// children (for example zstd layers), or skopeo guesses a Docker list and cannot convert it under
-// --preserve-digests. Convert locally and use the converted copy only when conversion keeps every child digest.
-if (
-  JSON.parse(raw).mediaType?.startsWith('application/vnd.docker') ||
-  (!JSON.parse(raw).mediaType && JSON.parse(raw).manifests)
-) {
-  const converted = `oci-archive:${join(home, 'converted.tar')}`;
-  execFileSync('skopeo', ['copy', '--all', archive, converted], { stdio: 'inherit' });
-  const convertedRaw = execFileSync('skopeo', ['inspect', '--raw', converted]);
-  if (children(convertedRaw).join() === children(raw).join()) {
-    source = converted;
-    digest = `sha256:${createHash('sha256').update(convertedRaw).digest('hex')}`;
-  }
-}
-execFileSync(
-  'skopeo',
-  ['copy', '--all', '--preserve-digests', '--authfile', file, source, `docker://${image}@${digest}`],
-  { stdio: 'inherit' },
-);
+const digest = pushArchive(`oci-archive:${ARCHIVE}`, `docker://${image}`, ['--authfile', file], home);
 appendFileSync(GITHUB_OUTPUT, `home=${home}\nimage=${image}\ndigest=${digest}\n`);
