@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { pushArchive } from '../../lib/push-archive.js';
+import { tagDigest } from '../../lib/tag-digest.js';
 
 // Proof for the publish-proof job in test.yaml. It pushes a real BuildKit
 // archive with the same code as publish-image, against a local registry.
@@ -36,3 +37,21 @@ for (const manifest of pushed.manifests) {
     throw new Error(`platform entry ${manifest.digest} has no zstd annotation`);
 }
 console.log(`pushed ${digest} with ${children.length} children unchanged`);
+// Tag through the same code as publish-image/tag.js, then verify each tag from the
+// registry. A skopeo docker-to-docker copy re-uploads every child manifest; GHCR
+// rejects that for attestation manifests (blob unknown) even though registry:2 accepts
+// it, so this proof cannot reproduce the GHCR failure with the old code. It does prove
+// the new path keeps the signed digest and all children.
+await tagDigest('http://localhost:5000', 'proof/image', digest, ['proof-version', 'latest']);
+for (const tag of ['proof-version', 'latest']) {
+  const tagged = await fetch(`http://localhost:5000/v2/proof/image/manifests/${tag}`, {
+    headers: { Accept: 'application/vnd.oci.image.index.v1+json' },
+  });
+  if (!tagged.ok) throw new Error(`local registry returned HTTP ${tagged.status} for tag ${tag}`);
+  if (tagged.headers.get('docker-content-digest') !== digest)
+    throw new Error(`tag ${tag} resolves to ${tagged.headers.get('docker-content-digest')}, expected ${digest}`);
+  const taggedChildren = (await tagged.json()).manifests.map((manifest) => manifest.digest);
+  if (taggedChildren.join() !== children.join())
+    throw new Error(`tag ${tag} child digests changed: ${taggedChildren.join()} != ${children.join()}`);
+}
+console.log(`tagged proof-version and latest at ${digest} with ${children.length} children unchanged`);

@@ -61,7 +61,7 @@ jobs:
           context: build-image/fixture-zstd
           fail_severity: none
 
-      - name: Push archive to local registry
+      - name: Push archive and tag in local registry
         shell: bash
         env:
           ARCHIVE: ${{ steps.build.outputs.archive }}

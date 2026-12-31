@@ -1,17 +1,14 @@
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { tagDigest } from '../lib/tag-digest.js';
 
 const { IMAGE, VERSION, BUILD_TAG, DIGEST, HOME } = process.env;
 const { LATEST, LATEST_FOR_SHA, GITHUB_REPOSITORY, GITHUB_SHA, GH_TOKEN } = process.env;
 delete process.env.GH_TOKEN;
 const file = join(HOME, '.docker', 'config.json');
-const image = `docker://${IMAGE}`;
-const tag = (name) =>
-  execFileSync(
-    'skopeo',
-    ['copy', '--all', '--preserve-digests', '--authfile', file, `${image}@${DIGEST}`, `${image}:${name}`],
-    { stdio: 'inherit' },
-  );
+const auth = JSON.parse(readFileSync(file, 'utf8')).auths?.['ghcr.io']?.auth;
+const [host, ...path] = IMAGE.split('/');
 
 // Treat v1.2.3 and 1.2.3 as one series. Commit IDs and prereleases have no stable ordering.
 const stable = /^([a-zA-Z][\w-]*-)?v?(\d+\.\d+\.\d+)$/;
@@ -26,14 +23,16 @@ if (pinned) {
   }).trim();
   if (!tip || tip !== GITHUB_SHA) throw new Error('The run commit is no longer the default branch tip');
 }
-if (BUILD_TAG) tag(BUILD_TAG);
-if (pinned || LATEST === 'always') tag('latest');
+const tags = [];
+if (BUILD_TAG) tags.push(BUILD_TAG);
+if (pinned || LATEST === 'always') tags.push('latest');
 else if (current && LATEST === 'auto') {
-  const { Tags } = JSON.parse(execFileSync('skopeo', ['list-tags', '--authfile', file, image]));
+  const { Tags } = JSON.parse(execFileSync('skopeo', ['list-tags', '--authfile', file, `docker://${IMAGE}`]));
   const newer = (Tags ?? []).some((name) => {
     const other = stable.exec(name);
     return other && other[1] === current[1] && other[2].localeCompare(current[2], 'en', { numeric: true }) > 0;
   });
-  if (!newer) tag('latest');
+  if (!newer) tags.push('latest');
 }
-tag(VERSION);
+tags.push(VERSION);
+await tagDigest(`https://${host}`, path.join('/'), DIGEST, tags, auth);
