@@ -65,9 +65,13 @@ const children = (text) => {
 };
 let source = archive;
 let digest = `sha256:${createHash('sha256').update(raw).digest('hex')}`;
-// A Docker top-level type must become an OCI index for some children (for example zstd layers). Convert locally and
-// use the converted copy only when conversion keeps every child digest, so Docker children stay unchanged.
-if (JSON.parse(raw).mediaType?.startsWith('application/vnd.docker')) {
+// A Docker top-level type, and a BuildKit OCI index with no mediaType at all, must become an OCI index for some
+// children (for example zstd layers), or skopeo guesses a Docker list and cannot convert it under
+// --preserve-digests. Convert locally and use the converted copy only when conversion keeps every child digest.
+if (
+  JSON.parse(raw).mediaType?.startsWith('application/vnd.docker') ||
+  (!JSON.parse(raw).mediaType && JSON.parse(raw).manifests)
+) {
   const converted = `oci-archive:${join(home, 'converted.tar')}`;
   execFileSync('skopeo', ['copy', '--all', archive, converted], { stdio: 'inherit' });
   const convertedRaw = execFileSync('skopeo', ['inspect', '--raw', converted]);
