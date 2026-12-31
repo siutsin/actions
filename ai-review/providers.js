@@ -1,0 +1,72 @@
+import { isAllowedBotUser, pullRequestSkipReason } from '../lib/review-gate.js';
+import { attributedFindings, summarySeen } from './claude.js';
+import { boundUnresolved, decide, verdictFor } from './codex.js';
+
+// The one result shape every provider returns. state is one of clean,
+// findings, pending, timeout, error or skipped. findings are { path, line }.
+export const makeResult = (provider, state, findings = [], detail = '') => ({ provider, state, findings, detail });
+
+// The caller enables a set of providers. Unset means codex. none disables all.
+export function parseProviders(text) {
+  const list = [...new Set((text || '').split(/[\s,]+/).filter(Boolean))];
+  if (!list.length) return ['codex'];
+  for (const name of list) {
+    if (!['codex', 'claude', 'none'].includes(name)) {
+      throw new Error(
+        `providers must be a comma-separated list of codex, claude or none, but it includes ${JSON.stringify(name)}`,
+      );
+    }
+  }
+  if (list.includes('none')) {
+    if (list.length > 1) throw new Error('providers cannot combine none with codex or claude');
+    return [];
+  }
+  return list;
+}
+
+// The single check passes only when no provider has findings or an error.
+// A timeout fails only when failOnTimeout is set.
+export function aggregate(results, failOnTimeout) {
+  const failed = results.filter(
+    (result) =>
+      result.state === 'findings' || result.state === 'error' || (result.state === 'timeout' && failOnTimeout),
+  );
+  return { passed: failed.length === 0, failed };
+}
+
+const codex = {
+  requiresToken: false,
+  // Codex mode skips only forks and drafts. Every other PR must get a verdict.
+  skipReason({ pr, repository, reviewDrafts }) {
+    if (pr.head.repo?.full_name !== repository) return 'the PR comes from a fork';
+    if (pr.draft && !reviewDrafts) return 'the PR is a draft';
+    return null;
+  },
+  round({ comments, threads }, { botLogin, headSha }) {
+    const { verdict, older } = verdictFor(comments, botLogin, headSha);
+    const findings = boundUnresolved(threads, botLogin, headSha);
+    const decision = decide(verdict, findings);
+    const state = decision === 'pass' ? 'clean' : decision === 'fail' ? 'findings' : 'pending';
+    return makeResult('codex', state, findings, older ? 'Only verdicts for older commits exist.' : '');
+  },
+};
+
+const claude = {
+  requiresToken: true,
+  // The full gate protects the Claude token and its cost.
+  skipReason({ sender, allowedBots, ...prContext }) {
+    return sender.type === 'Bot' && !isAllowedBotUser(sender, allowedBots)
+      ? `the bot ${sender.login} started this run`
+      : pullRequestSkipReason(prContext);
+  },
+  // Pending until the marked summary arrives. Then the marked inline threads
+  // for this head inside the run window are the findings.
+  round({ comments, threads }, { headSha, windowStart }) {
+    const findings = attributedFindings(threads, headSha, windowStart);
+    if (!summarySeen(comments, windowStart)) return makeResult('claude', 'pending', findings);
+    return makeResult('claude', findings.length ? 'findings' : 'clean', findings);
+  },
+};
+
+// Register a provider here. Adding one needs no change to aggregation.
+export const PROVIDERS = { codex, claude };

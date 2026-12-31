@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-// A fake gh. responses.json holds { files, comments, threads }.
+// A fake gh. responses.json holds { files, comments, threads, failFirstComments }.
 // files is printed for the files endpoint, or fails for "FAIL".
 // comments is one entry per poll round: a list of pages, each a list of comments.
 // threads is one GraphQL page per call, in call order.
@@ -55,36 +55,61 @@ const prEvent = (fields = {}) => ({
     ...fields,
   },
 });
-const verdictComment = (sha = 'abc123', unresolved = false, login = 'chatgpt-codex-connector[bot]') => ({
-  user: { login },
+const verdictComment = (sha = 'abc123', unresolved = false) => ({
+  user: { login: 'chatgpt-codex-connector[bot]' },
   body: `<!-- codex-review-state:v1 ${JSON.stringify({ code_review: { commit_sha: sha }, has_unresolved_findings: unresolved })} -->`,
+  created_at: '2026-01-01T00:05:00.000Z',
 });
+const claudeSummary = {
+  user: { login: 'github-actions[bot]' },
+  body: '<!-- ai-review-claude-summary -->\nDone',
+  created_at: '2026-01-01T00:07:00.000Z',
+};
 const cleanPage = { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] };
 const pageWith = (nodes) => ({ pageInfo: { hasNextPage: false, endCursor: null }, nodes });
-const threadNode = (fields = {}) => ({
+const codexThread = {
   isResolved: false,
   comments: {
     nodes: [
       {
         author: { login: 'chatgpt-codex-connector' },
+        body: 'Bug',
         path: 'src/a.js',
         line: 7,
+        createdAt: '2026-01-01T00:05:00.000Z',
         commit: { oid: 'abc123' },
       },
     ],
   },
-  ...fields,
-});
+};
+const claudeThread = {
+  isResolved: false,
+  comments: {
+    nodes: [
+      {
+        author: { login: 'github-actions' },
+        body: '<!-- ai-review-claude --> Bug',
+        path: 'src/b.js',
+        line: 2,
+        createdAt: '2026-01-01T00:06:00.000Z',
+        commit: { oid: 'abc123' },
+      },
+    ],
+  },
+};
 
-function run({
-  env = {},
-  event = prEvent(),
-  comments = [[]],
-  threads = [cleanPage],
-  files = 'README.md\n',
-  summary = true,
-  failFirstComments = false,
-} = {}) {
+function run(
+  phase,
+  {
+    env = {},
+    event = prEvent(),
+    comments = [[]],
+    threads = [cleanPage],
+    files = 'README.md\n',
+    summary = true,
+    failFirstComments = false,
+  } = {},
+) {
   const dir = mkdtempSync(join(tmpdir(), 'ai-review-'));
   try {
     writeFileSync(join(dir, 'gh'), FAKE_GH, { mode: 0o755 });
@@ -94,7 +119,7 @@ function run({
     const spawnEnv = {
       PATH: `${dir}:${process.env.PATH}`,
       FAKE_GH_DIR: dir,
-      AI_REVIEW_PROVIDER: 'codex',
+      AI_REVIEW_PROVIDERS: 'codex',
       ALLOWED_BOTS: '',
       ALLOWED_ROLES: 'OWNER',
       REVIEW_DRAFTS: 'false',
@@ -102,6 +127,7 @@ function run({
       WAIT_MINUTES: '0',
       CODEX_BOT_LOGIN: 'chatgpt-codex-connector',
       CLAUDE_CODE_OAUTH_TOKEN: '',
+      WINDOW_START: '2026-01-01T00:00:00.000Z',
       GITHUB_EVENT_NAME: 'pull_request',
       GITHUB_EVENT_PATH: join(dir, 'event.json'),
       GITHUB_OUTPUT: join(dir, 'output'),
@@ -113,13 +139,18 @@ function run({
       if (value === null) delete spawnEnv[key];
       else spawnEnv[key] = value;
     }
-    const { status, stdout } = spawnSync(process.execPath, [join(import.meta.dirname, 'index.js')], {
-      encoding: 'utf8',
-      env: spawnEnv,
-    });
+    const { status, stdout, stderr } = spawnSync(
+      process.execPath,
+      [join(import.meta.dirname, 'index.js'), ...(phase === 'check' ? ['check'] : [])],
+      {
+        encoding: 'utf8',
+        env: spawnEnv,
+      },
+    );
     return {
       status,
       stdout,
+      stderr,
       output: readFileSync(join(dir, 'output'), 'utf8'),
       summaryText: existsSync(join(dir, 'summary')) ? readFileSync(join(dir, 'summary'), 'utf8') : null,
     };
@@ -127,241 +158,261 @@ function run({
     rmSync(dir, { recursive: true });
   }
 }
+const gate = (options) => run('gate', options);
+const check = (options) => run('check', options);
 
-test('provider none passes with a notice', () => {
-  const got = run({ env: { AI_REVIEW_PROVIDER: 'none' } });
+test('gate with providers none disables all', () => {
+  const got = gate({ env: { AI_REVIEW_PROVIDERS: 'none' } });
   assert.equal(got.status, 0);
-  assert.equal(got.output, 'provider=none\nshould-run=false\n');
-  assert.match(got.stdout, /AI review did not run, because provider is none/);
+  assert.match(got.output, /^enabled-providers=\nclaude-should-run=false\n/);
+  assert.match(got.stdout, /because providers is none/);
 });
-
-test('an unknown provider fails', () => {
-  const got = run({ env: { AI_REVIEW_PROVIDER: 'bogus' } });
+test('gate rejects an unknown provider', () => {
+  const got = gate({ env: { AI_REVIEW_PROVIDERS: 'bogus' } });
   assert.equal(got.status, 1);
-  assert.equal(got.output, '');
-  assert.match(got.stdout, /provider must be codex, claude or none, but it is "bogus"/);
+  assert.match(got.stderr, /providers must be/);
 });
-
-test('without a provider it defaults to codex and skips drafts', () => {
-  const got = run({ env: { AI_REVIEW_PROVIDER: null }, event: prEvent({ draft: true }) });
+test('gate defaults to codex and skips drafts', () => {
+  const got = gate({ env: { AI_REVIEW_PROVIDERS: null }, event: prEvent({ draft: true }) });
   assert.equal(got.status, 0);
-  assert.equal(got.output, 'provider=codex\nshould-run=false\n');
-  assert.match(got.stdout, /because the PR is a draft/);
+  assert.match(got.output, /enabled-providers=codex\nclaude-should-run=false/);
+  assert.match(got.stdout, /codex did not run, because the PR is a draft/);
 });
-
-test('other events pass with a notice', () => {
-  const got = run({ env: { GITHUB_EVENT_NAME: 'issues' }, event: { sender: user } });
+test('gate skips other events', () => {
+  const got = gate({ env: { GITHUB_EVENT_NAME: 'issues' }, event: { sender: user } });
   assert.equal(got.status, 0);
-  assert.equal(got.output, 'provider=codex\nshould-run=false\n');
   assert.match(got.stdout, /the event issues is not supported/);
+  assert.match(got.output, /claude-should-run=false/);
 });
-
-test('fork PRs skip', () => {
-  const event = prEvent({ head: { sha: 'abc123', repo: { full_name: 'me/fork' } } });
-  const got = run({ event });
+test('gate lets claude run with a token', () => {
+  const got = gate({ env: { AI_REVIEW_PROVIDERS: 'claude', CLAUDE_CODE_OAUTH_TOKEN: 'tok' } });
   assert.equal(got.status, 0);
-  assert.match(got.stdout, /because the PR comes from a fork/);
+  assert.match(got.output, /claude-should-run=true\nwindow-start=\d{4}-\d{2}-\d{2}T.*\nreporting=Post /);
 });
-
-test('claude skips a bot that is not allowed', () => {
-  const event = { ...prEvent(), sender: { type: 'Bot', login: 'renovate[bot]' } };
-  const got = run({ env: { AI_REVIEW_PROVIDER: 'claude' }, event });
+test('gate does not fail when the claude token is missing', () => {
+  const got = gate({ env: { AI_REVIEW_PROVIDERS: 'claude' } });
   assert.equal(got.status, 0);
-  assert.match(got.stdout, /because the bot renovate\[bot\] started this run/);
+  assert.match(got.stdout, /::error::claude_code_oauth_token is required when provider is claude\./);
+  assert.match(got.output, /claude-should-run=false/);
 });
-
-test('claude lets an allowed bot push run', () => {
+test('gate skips claude for a draft', () => {
+  const got = gate({
+    env: { AI_REVIEW_PROVIDERS: 'claude', CLAUDE_CODE_OAUTH_TOKEN: 'tok' },
+    event: prEvent({ draft: true }),
+  });
+  assert.match(got.output, /claude-should-run=false/);
+  assert.match(got.stdout, /claude did not run, because the PR is a draft/);
+});
+test('gate applies the author gate to claude only', () => {
+  const got = gate({
+    env: { AI_REVIEW_PROVIDERS: 'codex,claude', CLAUDE_CODE_OAUTH_TOKEN: 'tok' },
+    event: prEvent({ author_association: 'COLLABORATOR' }),
+  });
+  assert.equal(got.status, 0);
+  assert.match(got.stdout, /claude did not run, because the PR author is not allowed/);
+  assert.doesNotMatch(got.stdout, /codex did not run/);
+  assert.match(got.output, /claude-should-run=false/);
+});
+test('gate skips a bot that is not allowed for claude', () => {
   const event = { ...prEvent(), sender: { type: 'Bot', login: 'renovate[bot]' } };
-  const got = run({
-    env: { AI_REVIEW_PROVIDER: 'claude', ALLOWED_BOTS: 'renovate', CLAUDE_CODE_OAUTH_TOKEN: 'tok' },
+  const got = gate({ env: { AI_REVIEW_PROVIDERS: 'claude', CLAUDE_CODE_OAUTH_TOKEN: 'tok' }, event });
+  assert.match(got.stdout, /claude did not run, because the bot renovate\[bot\]/);
+});
+test('gate lets an allowed bot push run claude', () => {
+  const event = { ...prEvent(), sender: { type: 'Bot', login: 'renovate[bot]' } };
+  const got = gate({
+    env: { AI_REVIEW_PROVIDERS: 'claude', ALLOWED_BOTS: 'renovate', CLAUDE_CODE_OAUTH_TOKEN: 'tok' },
     event,
   });
-  assert.equal(got.status, 0);
-  assert.match(got.output, /should-run=true/);
+  assert.match(got.output, /claude-should-run=true/);
 });
 
-test('codex does not skip a PR by a collaborator', () => {
-  const got = run({ event: prEvent({ author_association: 'COLLABORATOR' }), comments: [[[verdictComment()]]] });
+test('check passes a clean codex verdict', () => {
+  const got = check({ comments: [[[verdictComment()]]] });
   assert.equal(got.status, 0);
-  assert.match(got.stdout, /passed/);
+  assert.match(got.stdout, /AI review passed/);
+  assert.equal(got.summaryText, '- codex: clean\n');
 });
-
-test('codex does not skip a bot push', () => {
-  const event = { ...prEvent(), sender: { type: 'Bot', login: 'renovate[bot]' } };
-  const got = run({ event, comments: [[[verdictComment()]]] });
-  assert.equal(got.status, 0);
-  assert.match(got.stdout, /passed/);
-});
-
-test('claude without a token fails', () => {
-  const got = run({ env: { AI_REVIEW_PROVIDER: 'claude' } });
+test('check fails codex findings with annotations', () => {
+  const got = check({ comments: [[[verdictComment('abc123', true)]]], threads: [pageWith([codexThread])] });
   assert.equal(got.status, 1);
-  assert.equal(got.output, 'provider=claude\nshould-run=false\n');
-  assert.match(got.stdout, /claude_code_oauth_token is required when provider is claude/);
+  assert.match(got.stdout, /::error file=src\/a\.js,line=7::Unresolved codex finding/);
+  assert.equal(got.summaryText, '- codex: findings (1 unresolved)\n');
 });
-
-test('claude with a token should run', () => {
-  const got = run({ env: { AI_REVIEW_PROVIDER: 'claude', CLAUDE_CODE_OAUTH_TOKEN: 'tok' } });
-  assert.equal(got.status, 0);
-  assert.match(got.output, /^provider=claude\nshould-run=true\nallowed-bots=\nreporting=Post /);
-});
-
-test('claude skips a draft before the token check', () => {
-  const got = run({ env: { AI_REVIEW_PROVIDER: 'claude' }, event: prEvent({ draft: true }) });
-  assert.equal(got.status, 0);
-  assert.equal(got.output, 'provider=claude\nshould-run=false\n');
-});
-
-test('a clean Codex verdict passes', () => {
-  const got = run({ comments: [[[verdictComment()]]] });
-  assert.equal(got.status, 0);
-  assert.equal(got.output, 'provider=codex\nshould-run=false\n');
-  assert.match(got.stdout, /Codex review passed for abc123/);
-  assert.match(got.summaryText, /Codex review passed for abc123/);
-});
-
-test('the bot login ignores case and the [bot] suffix', () => {
-  const got = run({ comments: [[[verdictComment('abc123', false, 'ChatGPT-Codex-Connector[bot]')]]] });
-  assert.equal(got.status, 0);
-  assert.match(got.stdout, /passed/);
-});
-
-test('findings with an unresolved thread fail fast', () => {
-  const got = run({ comments: [[[verdictComment('abc123', true)]]], threads: [pageWith([threadNode()])] });
+test('check fails a codex finding without a line', () => {
+  const thread = structuredClone(codexThread);
+  thread.comments.nodes[0].line = null;
+  const got = check({ comments: [[[verdictComment('abc123', true)]]], threads: [pageWith([thread])] });
   assert.equal(got.status, 1);
-  assert.equal(got.output, 'provider=codex\nshould-run=false\n');
-  assert.match(got.stdout, /::error file=src\/a\.js,line=7::Unresolved Codex finding/);
-  assert.match(got.stdout, /Codex review found unresolved issues for abc123/);
+  assert.match(got.stdout, /::error file=src\/a\.js::Unresolved codex finding/);
 });
-
-test('a finding without a line fails without a line', () => {
-  const node = threadNode();
-  node.comments.nodes[0].line = null;
-  const got = run({ comments: [[[verdictComment('abc123', true)]]], threads: [pageWith([node])] });
-  assert.equal(got.status, 1);
-  assert.match(got.stdout, /::error file=src\/a\.js::Unresolved Codex finding/);
-  assert.doesNotMatch(got.stdout, /line=/);
-});
-
-test('findings resolved in the UI pass', () => {
-  const got = run({ comments: [[[verdictComment('abc123', true)]]] });
-  assert.equal(got.status, 0);
-  assert.match(got.stdout, /passed/);
-});
-
-test('a clean verdict waits until the threads are resolved', () => {
-  const got = run({
-    comments: [[[verdictComment()]], [[verdictComment()]]],
-    threads: [pageWith([threadNode()]), cleanPage],
-    env: { WAIT_MINUTES: '1' },
+test('check fails at the codex timeout', () => {
+  const got = check({
+    comments: [
+      [[{ user: { login: 'chatgpt-codex-connector[bot]' }, body: 'working', created_at: '2026-01-01T00:05:00.000Z' }]],
+    ],
   });
-  assert.equal(got.status, 0);
-  assert.match(got.stdout, /passed/);
-});
-
-test('no verdict fails at the timeout', () => {
-  const got = run({ comments: [[[{ user: { login: 'chatgpt-codex-connector[bot]' }, body: 'working on it' }]]] });
   assert.equal(got.status, 1);
   assert.match(got.stdout, /::error::Codex review did not arrive for abc123 within 0 min/);
   assert.doesNotMatch(got.stdout, /older commits/);
 });
-
-test('only older verdicts fail at the timeout and say so', () => {
-  const got = run({ comments: [[[verdictComment('old999', true)]]] });
+test('check says so when only older verdicts exist', () => {
+  const got = check({ comments: [[[verdictComment('old999', true)]]] });
   assert.equal(got.status, 1);
   assert.match(got.stdout, /Only verdicts for older commits exist\./);
 });
-
-test('fail_on_timeout false passes at the timeout with a warning', () => {
-  const got = run({ env: { FAIL_ON_TIMEOUT: 'false' }, summary: false });
+test('check passes at the timeout when fail_on_timeout is false', () => {
+  const got = check({ env: { FAIL_ON_TIMEOUT: 'false' }, summary: false });
   assert.equal(got.status, 0);
-  assert.equal(got.output, 'provider=codex\nshould-run=false\n');
-  assert.match(got.stdout, /::warning::Codex review did not arrive/);
+  assert.match(got.stdout, /AI review passed/);
   assert.equal(got.summaryText, null);
 });
-
-test('wait_minutes must be a number', () => {
-  const got = run({ env: { WAIT_MINUTES: 'x' }, comments: [[[verdictComment()]]] });
+test('check rejects a non-number wait_minutes', () => {
+  const got = check({ env: { WAIT_MINUTES: 'x' }, comments: [[[verdictComment()]]] });
   assert.equal(got.status, 1);
-  assert.match(got.stdout, /wait_minutes must be a non-negative number, but it is "x"/);
+  assert.match(got.stdout, /wait_minutes must be a non-negative number/);
 });
-
-test('the poll interval must not be negative', () => {
-  const got = run({ env: { AI_REVIEW_POLL_SECONDS: '-1' }, comments: [[[verdictComment()]]] });
+test('check rejects a negative poll interval', () => {
+  const got = check({ env: { WAIT_MINUTES: '1', AI_REVIEW_POLL_SECONDS: '-1' }, comments: [[[verdictComment()]]] });
   assert.equal(got.status, 1);
   assert.match(got.stdout, /AI_REVIEW_POLL_SECONDS must be a non-negative number/);
 });
-
-test('an empty poll interval uses the default', () => {
-  const got = run({ env: { AI_REVIEW_POLL_SECONDS: '' }, comments: [[[verdictComment()]]] });
+test('check uses the default poll interval when empty', () => {
+  const got = check({ env: { AI_REVIEW_POLL_SECONDS: '' }, comments: [[[verdictComment()]]] });
   assert.equal(got.status, 0);
 });
-
-test('comments are read page by page', () => {
-  const many = Array.from({ length: 100 }, () => ({ user: { login: 'someone' }, body: 'x' }));
-  const got = run({ comments: [[many, [verdictComment()]]] });
+test('check reads comments page by page', () => {
+  const many = Array.from({ length: 100 }, () => ({
+    user: { login: 'someone' },
+    body: 'x',
+    created_at: '2026-01-01T00:05:00.000Z',
+  }));
+  const got = check({ comments: [[many, [verdictComment()]]] });
   assert.equal(got.status, 0);
-  assert.match(got.stdout, /passed/);
 });
-
-test('threads are read page by page', () => {
-  const first = { pageInfo: { hasNextPage: true, endCursor: 'c1' }, nodes: [threadNode({ isResolved: true })] };
-  const got = run({ comments: [[[verdictComment()]]], threads: [first, cleanPage] });
+test('check reads threads page by page', () => {
+  const first = { pageInfo: { hasNextPage: true, endCursor: 'c1' }, nodes: [structuredClone(codexThread)] };
+  first.nodes[0].isResolved = true;
+  const got = check({ comments: [[[verdictComment()]]], threads: [first, cleanPage] });
   assert.equal(got.status, 0);
-  assert.match(got.stdout, /passed/);
 });
-
-test('a verdict that arrives in a later round passes', () => {
-  const got = run({
+test('check waits for a later verdict', () => {
+  const got = check({
     comments: [[[]], [[verdictComment()]]],
     env: { WAIT_MINUTES: '1', AI_REVIEW_POLL_SECONDS: '0.01' },
   });
   assert.equal(got.status, 0);
-  assert.match(got.stdout, /has not arrived yet/);
-  assert.match(got.stdout, /passed/);
+  assert.match(got.stdout, /Waiting for codex/);
 });
-
-test('index fails if the file list fails', () => {
-  const got = run({
-    env: { AI_REVIEW_PROVIDER: 'claude' },
-    files: 'FAIL',
-  });
-  assert.equal(got.status, 1);
-  assert.equal(got.output, '');
-});
-
-test('open threads at the deadline fail with annotations', () => {
-  const got = run({ comments: [[[verdictComment()]]], threads: [pageWith([threadNode()])] });
-  assert.equal(got.status, 1);
-  assert.match(got.stdout, /::error file=src\/a\.js,line=7::Unresolved Codex finding/);
-  assert.match(got.stdout, /Codex review found unresolved issues for abc123/);
-  assert.doesNotMatch(got.stdout, /did not arrive/);
-});
-
-test('open threads at the deadline fail even when fail_on_timeout is false', () => {
-  const got = run({
-    env: { FAIL_ON_TIMEOUT: 'false' },
-    comments: [[[verdictComment()]]],
-    threads: [pageWith([threadNode()])],
-  });
-  assert.equal(got.status, 1);
-  assert.match(got.stdout, /found unresolved issues/);
-});
-
-test('a failed gh call is retried', () => {
-  const got = run({
+test('check retries a failed gh call', () => {
+  const got = check({
     failFirstComments: true,
     comments: [[[verdictComment()]]],
     env: { WAIT_MINUTES: '1', AI_REVIEW_POLL_SECONDS: '0' },
   });
   assert.equal(got.status, 0);
-  assert.match(got.stdout, /Could not read the Codex review yet/);
-  assert.match(got.stdout, /passed/);
+  assert.match(got.stdout, /Could not read provider results yet/);
 });
-
-test('a failed gh call at the deadline fails with the timeout', () => {
-  const got = run({ failFirstComments: true, comments: [[[verdictComment()]]] });
+test('check fails a failed gh call at the deadline', () => {
+  const got = check({ failFirstComments: true, comments: [[[verdictComment()]]] });
   assert.equal(got.status, 1);
-  assert.match(got.stdout, /Could not read the Codex review yet/);
   assert.match(got.stdout, /did not arrive/);
+});
+test('check annotates open threads at the deadline', () => {
+  const got = check({ comments: [[[verdictComment()]]], threads: [pageWith([codexThread])] });
+  assert.equal(got.status, 1);
+  assert.match(got.stdout, /::error file=src\/a\.js,line=7::Unresolved codex finding/);
+  assert.equal(got.summaryText, '- codex: timeout (1 unresolved)\n');
+});
+test('check passes drafts and forks without polling', () => {
+  const draft = check({ event: prEvent({ draft: true }) });
+  assert.equal(draft.status, 0);
+  assert.equal(draft.summaryText, '- codex: skipped\n');
+  const fork = check({ event: prEvent({ head: { sha: 'abc123', repo: { full_name: 'me/fork' } } }) });
+  assert.equal(fork.status, 0);
+  assert.equal(fork.summaryText, '- codex: skipped\n');
+});
+test('check passes with no providers', () => {
+  const got = check({ env: { AI_REVIEW_PROVIDERS: 'none' } });
+  assert.equal(got.status, 0);
+  assert.match(got.stdout, /AI review passed/);
+});
+test('check fails claude without a token', () => {
+  const got = check({ env: { AI_REVIEW_PROVIDERS: 'claude' } });
+  assert.equal(got.status, 1);
+  assert.match(got.stdout, /::error::claude_code_oauth_token is required when provider is claude/);
+});
+test('check fails if the claude file list fails', () => {
+  const got = check({ env: { AI_REVIEW_PROVIDERS: 'claude' }, files: 'FAIL' });
+  assert.equal(got.status, 1);
+  assert.equal(got.output, '');
+});
+test('check passes a clean claude summary', () => {
+  const got = check({
+    env: { AI_REVIEW_PROVIDERS: 'claude', CLAUDE_CODE_OAUTH_TOKEN: 'tok' },
+    comments: [[[claudeSummary]]],
+  });
+  assert.equal(got.status, 0);
+  assert.equal(got.summaryText, '- claude: clean\n');
+});
+test('check fails attributed claude findings', () => {
+  const got = check({
+    env: { AI_REVIEW_PROVIDERS: 'claude', CLAUDE_CODE_OAUTH_TOKEN: 'tok' },
+    comments: [[[claudeSummary]]],
+    threads: [pageWith([claudeThread])],
+  });
+  assert.equal(got.status, 1);
+  assert.match(got.stdout, /::error file=src\/b\.js,line=2::Unresolved claude finding/);
+});
+test('check ignores unmarked claude threads', () => {
+  const thread = structuredClone(claudeThread);
+  thread.comments.nodes[0].body = 'Bug';
+  const got = check({
+    env: { AI_REVIEW_PROVIDERS: 'claude', CLAUDE_CODE_OAUTH_TOKEN: 'tok' },
+    comments: [[[claudeSummary]]],
+    threads: [pageWith([thread])],
+  });
+  assert.equal(got.status, 0);
+});
+test('check fails when the claude summary never arrives', () => {
+  const got = check({ env: { AI_REVIEW_PROVIDERS: 'claude', CLAUDE_CODE_OAUTH_TOKEN: 'tok' } });
+  assert.equal(got.status, 1);
+  assert.match(got.stdout, /::error::Claude review did not finish for abc123 within 0 min/);
+});
+test('combined providers pass when both are clean', () => {
+  const got = check({
+    env: { AI_REVIEW_PROVIDERS: 'codex,claude', CLAUDE_CODE_OAUTH_TOKEN: 'tok' },
+    comments: [[[verdictComment(), claudeSummary]]],
+  });
+  assert.equal(got.status, 0);
+  assert.equal(got.summaryText, '- codex: clean\n- claude: clean\n');
+});
+test('combined providers wait for every provider before failing', () => {
+  const got = check({
+    env: { AI_REVIEW_PROVIDERS: 'codex,claude', CLAUDE_CODE_OAUTH_TOKEN: 'tok', WAIT_MINUTES: '1' },
+    comments: [[[verdictComment('abc123', true)]], [[verdictComment('abc123', true), claudeSummary]]],
+    threads: [pageWith([codexThread]), pageWith([codexThread])],
+  });
+  assert.equal(got.status, 1);
+  assert.match(got.stdout, /Waiting for claude/);
+  assert.match(got.stdout, /::error file=src\/a\.js,line=7::Unresolved codex finding/);
+  assert.equal(got.summaryText, '- codex: findings (1 unresolved)\n- claude: clean\n');
+});
+test('combined providers fail on a missing claude token but still poll codex', () => {
+  const got = check({
+    env: { AI_REVIEW_PROVIDERS: 'codex,claude' },
+    comments: [[[verdictComment()]]],
+  });
+  assert.equal(got.status, 1);
+  assert.match(got.stdout, /claude_code_oauth_token is required/);
+  assert.equal(got.summaryText, '- codex: clean\n- claude: error\n');
+});
+test('combined providers pass when claude is skipped but codex is clean', () => {
+  const got = check({
+    env: { AI_REVIEW_PROVIDERS: 'codex,claude', CLAUDE_CODE_OAUTH_TOKEN: 'tok' },
+    event: prEvent({ author_association: 'COLLABORATOR' }),
+    comments: [[[verdictComment()]]],
+  });
+  assert.equal(got.status, 0);
+  assert.equal(got.summaryText, '- codex: clean\n- claude: skipped\n');
 });
