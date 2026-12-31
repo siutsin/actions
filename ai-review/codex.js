@@ -1,0 +1,53 @@
+import { botName } from '../lib/review-gate.js';
+
+// The Connector puts its verdict in a comment as
+// <!-- codex-review-state:v1 {"code_review":{"commit_sha":"..."},...} -->
+// The JSON has nested objects, so the match runs to the closing marker.
+export function parseState(body) {
+  const match = /codex-review-state:v1\s*(\{.*\})\s*-->/.exec(body);
+  if (!match) return null;
+  try {
+    return JSON.parse(match[1]);
+  } catch {
+    return null;
+  }
+}
+
+// The last verdict for headSha in the bot's comments, and how many verdicts
+// exist for other commits. Comments are { user, body }.
+export function verdictFor(comments, botLogin, headSha) {
+  let verdict = null;
+  let older = 0;
+  for (const comment of comments) {
+    if (botName(comment.user.login) !== botLogin) continue;
+    const state = parseState(comment.body);
+    if (!state) continue;
+    const sha = state.code_review?.commit_sha ?? state.commit_sha;
+    if (sha === headSha) verdict = { hasUnresolvedFindings: state.has_unresolved_findings === true };
+    else if (sha) older++;
+  }
+  return { verdict, older };
+}
+
+// The unresolved threads of the bot that belong to a review of headSha.
+// Each thread is a GraphQL reviewThreads node. Returns { path, line } items.
+export function boundUnresolved(threads, botLogin, headSha) {
+  const findings = [];
+  for (const thread of threads) {
+    const first = thread.comments.nodes[0];
+    if (!first?.author || botName(first.author.login) !== botLogin) continue;
+    if (first.commit?.oid !== headSha) continue;
+    if (thread.isResolved) continue;
+    findings.push({ path: first.path ?? thread.path, line: first.line ?? thread.line });
+  }
+  return findings;
+}
+
+// 'pass', 'fail', or 'wait' for more rounds. A pass needs no unresolved
+// threads, so a findings verdict passes once the author resolves them.
+export function decide(verdict, threads) {
+  if (!verdict) return 'wait';
+  if (verdict.hasUnresolvedFindings && threads.length) return 'fail';
+  if (threads.length) return 'wait';
+  return 'pass';
+}
