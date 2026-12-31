@@ -10,7 +10,7 @@ const thread = (fields = {}, first = {}) => ({
     nodes: [
       {
         author: { login: 'github-actions' },
-        body: '<!-- ai-review-claude --> Bug here',
+        body: '[ai-review-claude] Bug here',
         path: 'src/a.js',
         line: 7,
         createdAt: '2026-01-01T00:05:00.000Z',
@@ -24,6 +24,9 @@ const thread = (fields = {}, first = {}) => ({
 
 test('keeps a marked finding for the head inside the window', () => {
   assert.deepEqual(attributedFindings([thread()], head, windowStart), [{ path: 'src/a.js', line: 7 }]);
+});
+test('keeps a finding by claude[bot]', () => {
+  assert.equal(attributedFindings([thread({}, { author: { login: 'claude' } })], head, windowStart).length, 1);
 });
 test('the [bot] suffix and case do not matter', () => {
   assert.equal(
@@ -46,7 +49,7 @@ test('drops unmarked threads', () => {
   assert.deepEqual(attributedFindings([thread({}, { body: 'Bug here' })], head, windowStart), []);
 });
 test('the summary marker is not an inline marker', () => {
-  const t = thread({}, { body: '<!-- ai-review-claude-summary --> Bug here' });
+  const t = thread({}, { body: '[ai-review-claude-summary] Bug here' });
   assert.deepEqual(attributedFindings([t], head, windowStart), []);
 });
 test('drops threads of other commits and without a commit', () => {
@@ -63,7 +66,7 @@ test('keeps a thread exactly at the window start', () => {
 
 const comment = (fields = {}) => ({
   user: { login: 'github-actions[bot]' },
-  body: '<!-- ai-review-claude-summary -->\nSummary',
+  body: '[ai-review-claude-summary]\nSummary',
   createdAt: '2026-01-01T00:05:00.000Z',
   ...fields,
 });

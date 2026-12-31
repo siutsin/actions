@@ -87,10 +87,10 @@ Claude mode uses the defaults of `claude-review` for the summary, inline comment
 
 The exact limits of the Claude findings signal, as implemented:
 
-- The prompt makes Claude start every inline comment with `<!-- ai-review-claude -->` and its summary with `<!-- ai-review-claude-summary -->`.
-- A thread counts as a Claude finding only when its first comment is by `github-actions[bot]`, carries the inline marker, belongs to the head commit, was created at or after this run started, and is still unresolved.
-- The marked summary, from `github-actions[bot]` inside the run window, ends the Claude wait. Without it, Claude stays pending until the deadline and ends as a timeout.
-- Findings that Claude puts only in summary text, without a marked inline thread, do not fail the check. Unmarked inline comments do not count, even from `github-actions[bot]`. Resolved threads do not count. Threads from before this run do not count, even for the same head commit.
+- The prompt makes Claude start every inline comment with `[ai-review-claude]` and its summary with `[ai-review-claude-summary]`. Visible text is the marker because the inline comment tool strips HTML comments.
+- A thread counts as a Claude finding only when its first comment is by `claude[bot]` (the author under the default Claude App token; `github-actions[bot]` is also accepted), carries the inline marker, belongs to the head commit, was created at or after this run started, and is still unresolved.
+- The marked summary, from the same authors inside the run window, ends the Claude wait. Without it, Claude stays pending until the deadline and ends as a timeout. If the Claude step itself fails, Claude ends as an error at once instead of waiting for a summary that cannot arrive.
+- Findings that Claude puts only in summary text, without a marked inline thread, do not fail the check. Unmarked inline comments do not count, even from those authors. Resolved threads do not count. Threads from before this run do not count, even for the same head commit.
 
 ## Inputs
 
@@ -117,9 +117,9 @@ Each round reads all PR comments (REST, paginated) and all review threads (Graph
 
 - Clean verdict for the head and no unresolved Connector threads for the head: pass.
 - Findings verdict for the head with unresolved threads: fail at once. Each unresolved thread becomes an error annotation with its file and line. Fix and push, or resolve the threads in the UI and re-run the check. A re-run passes only when at least one thread for the head exists and none is unresolved. A findings verdict with no thread for the head yet keeps polling, because "none found" and "all resolved" must not look the same.
-- No verdict for the head yet: keep polling until `wait_minutes` elapses. Then fail, or pass with a warning when `fail_on_timeout` is `false`. If only verdicts for older commits exist, the error says so. Open threads at the deadline end as a timeout result that keeps its findings. When the timeout fails the check, the findings get the same annotations as a findings verdict. One failed API call does not end the wait; the round is retried until the deadline. If the last read before the deadline failed, the provider ends as an error and fails the check, whatever `fail_on_timeout` says. `fail_on_timeout: false` covers only a successful read with no verdict.
+- No verdict for the head yet: keep polling until `wait_minutes` elapses. Then fail, or pass with a warning when `fail_on_timeout` is `false`. If only verdicts for older commits exist, the error says so. Open threads at the deadline end as a timeout result that keeps its findings. When the timeout fails the check, the findings get the same annotations as a findings verdict. One failed API call does not end the wait; the round is retried until the deadline. If the last read before the deadline failed, the provider ends as an error and fails the check, whatever `fail_on_timeout` says. `fail_on_timeout: false` covers only a successful read with no verdict and no findings. A timeout that carries findings fails whatever `fail_on_timeout` says. A timeout that passes prints a warning with its detail.
 
-Claude attribution: Claude posts as `github-actions[bot]`, so the prompt makes Claude mark every inline comment with `<!-- ai-review-claude -->` and its summary with `<!-- ai-review-claude-summary -->`. A Claude finding counts only when the thread has the inline marker, belongs to the head commit, and was created inside this run. The marked summary ends the Claude wait. Findings that Claude puts only in a summary, without a marked inline thread, do not fail the check.
+Claude attribution: Claude posts as `claude[bot]` under the default App token, so the prompt makes Claude mark every inline comment with `[ai-review-claude]` and its summary with `[ai-review-claude-summary]`. A Claude finding counts only when the thread has the inline marker, belongs to the head commit, and was created inside this run. The marked summary ends the Claude wait. Findings that Claude puts only in a summary, without a marked inline thread, do not fail the check.
 
 Repolling is billed as runner minutes while the job waits. A review takes about 3 to 5 minutes. The default wait of 15 minutes caps the cost per push.
 

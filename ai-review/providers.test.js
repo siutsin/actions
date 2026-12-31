@@ -41,6 +41,8 @@ test('a timeout fails only when fail_on_timeout is set', () => {
   assert.equal(aggregate([r('timeout')], true).passed, false);
   assert.equal(aggregate([r('timeout')], false).passed, true);
   assert.equal(aggregate([r('timeout'), r('findings')], false).passed, false);
+  const timedOut = makeResult('codex', 'timeout', [{ path: 'a.js', line: 1 }]);
+  assert.equal(aggregate([timedOut], false).passed, false);
 });
 
 const user = { type: 'User', login: 'me' };
@@ -136,7 +138,7 @@ const claudeThread = {
     nodes: [
       {
         author: { login: 'github-actions' },
-        body: '<!-- ai-review-claude --> Bug',
+        body: '[ai-review-claude] Bug',
         path: 'src/b.js',
         line: 2,
         createdAt: '2026-01-01T00:06:00.000Z',
@@ -147,7 +149,7 @@ const claudeThread = {
 };
 const claudeSummary = {
   user: { login: 'github-actions[bot]' },
-  body: '<!-- ai-review-claude-summary -->\nDone',
+  body: '[ai-review-claude-summary]\nDone',
   createdAt: '2026-01-01T00:07:00.000Z',
 };
 

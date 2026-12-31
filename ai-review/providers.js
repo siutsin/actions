@@ -25,11 +25,13 @@ export function parseProviders(text) {
 }
 
 // The single check passes only when no provider has findings or an error.
-// A timeout fails only when failOnTimeout is set.
+// A timeout fails when failOnTimeout is set, or when it carries findings.
 export function aggregate(results, failOnTimeout) {
   const failed = results.filter(
     (result) =>
-      result.state === 'findings' || result.state === 'error' || (result.state === 'timeout' && failOnTimeout),
+      result.state === 'findings' ||
+      result.state === 'error' ||
+      (result.state === 'timeout' && (failOnTimeout || result.findings.length > 0)),
   );
   return { passed: failed.length === 0, failed };
 }

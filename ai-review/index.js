@@ -80,6 +80,8 @@ function check() {
     if (reason) return makeResult(name, 'skipped', [], reason);
     const error = tokenError(name);
     if (error) return makeResult(name, 'error', [], error);
+    if (name === 'claude' && env.CLAUDE_STEP_OUTCOME === 'failure')
+      return makeResult(name, 'error', [], 'Claude step failed before its marked summary arrived.');
     return makeResult(name, 'pending');
   });
   const failOnTimeout = env.FAIL_ON_TIMEOUT !== 'false';
@@ -96,6 +98,7 @@ function check() {
       if (result.detail) console.log(`::error::${result.detail}`);
     }
     for (const result of results) {
+      if (result.state === 'timeout' && !failed.includes(result)) console.log(`::warning::${result.detail}`);
       summary(
         `- ${result.provider}: ${result.state}${result.findings.length ? ` (${result.findings.length} unresolved)` : ''}\n`,
       );

@@ -66,7 +66,7 @@ const verdictComment = (sha = 'abc123', unresolved = false) => ({
 });
 const claudeSummary = {
   user: { login: 'github-actions[bot]' },
-  body: '<!-- ai-review-claude-summary -->\nDone',
+  body: '[ai-review-claude-summary]\nDone',
   created_at: '2026-01-01T00:07:00.000Z',
 };
 const cleanPage = { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] };
@@ -92,7 +92,7 @@ const claudeThread = {
     nodes: [
       {
         author: { login: 'github-actions' },
-        body: '<!-- ai-review-claude --> Bug',
+        body: '[ai-review-claude] Bug',
         path: 'src/b.js',
         line: 2,
         createdAt: '2026-01-01T00:06:00.000Z',
@@ -273,6 +273,7 @@ test('check passes at the timeout when fail_on_timeout is false', () => {
   const got = check({ env: { FAIL_ON_TIMEOUT: 'false' }, summary: false });
   assert.equal(got.status, 0);
   assert.match(got.stdout, /AI review passed/);
+  assert.match(got.stdout, /::warning::Codex review did not arrive/);
   assert.equal(got.summaryText, null);
 });
 test('check rejects a non-number wait_minutes', () => {
@@ -438,4 +439,14 @@ test('check fails a permanent read error even when fail_on_timeout is false', ()
   assert.equal(got.status, 1);
   assert.match(got.stdout, /Could not read provider results for abc123 before the deadline/);
   assert.equal(got.summaryText, '- codex: error\n');
+});
+
+test('check fails when the claude step failed', () => {
+  const got = check({
+    env: { AI_REVIEW_PROVIDERS: 'claude', CLAUDE_CODE_OAUTH_TOKEN: 'tok', CLAUDE_STEP_OUTCOME: 'failure' },
+    comments: [[[claudeSummary]]],
+  });
+  assert.equal(got.status, 1);
+  assert.match(got.stdout, /::error::Claude step failed before its marked summary arrived\./);
+  assert.equal(got.summaryText, '- claude: error\n');
 });
