@@ -4,7 +4,7 @@ Reusable GitHub Actions.
 
 | Action                                           | Description                                                 |
 |--------------------------------------------------|-------------------------------------------------------------|
-| [`ai-review`](ai-review)                         | Gates PRs on the Codex Connector verdict, or Claude         |
+| [`ai-review`](ai-review)                         | Gates PRs on Codex, Claude, or OpenCode verdicts            |
 | [`build-image`](build-image)                     | Builds and scans an OCI archive for amd64 and arm64         |
 | [`changed-files`](changed-files)                 | Checks if a push or PR changes files that match a pattern   |
 | [`claude-review`](claude-review)                 | Reviews PRs with Claude and answers `@claude`               |

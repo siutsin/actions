@@ -1,6 +1,7 @@
 import { isAllowedBotUser, pullRequestSkipReason } from '../lib/review-gate.js';
 import { attributedFindings, summarySeen } from './claude.js';
 import { boundThreads, decide, verdictFor } from './codex.js';
+import { attributedFindings as opencodeFindings, summarySeen as opencodeSummarySeen } from './opencode.js';
 
 // The one result shape every provider returns. state is one of clean,
 // findings, pending, timeout, error or skipped. findings are { path, line }.
@@ -11,14 +12,14 @@ export function parseProviders(text) {
   const list = [...new Set((text || '').split(/[\s,]+/).filter(Boolean))];
   if (!list.length) return ['codex'];
   for (const name of list) {
-    if (!['codex', 'claude', 'none'].includes(name)) {
+    if (!['codex', 'claude', 'opencode', 'none'].includes(name)) {
       throw new Error(
-        `providers must be a comma-separated list of codex, claude or none, but it includes ${JSON.stringify(name)}`,
+        `providers must be a comma-separated list of codex, claude, opencode or none, but it includes ${JSON.stringify(name)}`,
       );
     }
   }
   if (list.includes('none')) {
-    if (list.length > 1) throw new Error('providers cannot combine none with codex or claude');
+    if (list.length > 1) throw new Error('providers cannot combine none with codex, claude or opencode');
     return [];
   }
   return list;
@@ -76,23 +77,35 @@ const codex = {
   },
 };
 
+// The full gate protects the Claude and OpenCode tokens and their cost.
+const strictSkipReason = ({ sender, allowedBots, pr, ...prContext }) => {
+  if (pr.user.type === 'Bot') return 'the PR author is a bot';
+  return sender.type === 'Bot' && !isAllowedBotUser(sender, allowedBots)
+    ? `the bot ${sender.login} started this run`
+    : pullRequestSkipReason({ pr, ...prContext });
+};
+
+// Pending until the marked summary arrives inside the run window. The marked
+// unresolved threads for this head, from any run, are the findings.
+const markedRound =
+  (name, findingsOf, summaryOf) =>
+  ({ comments, threads }, { headSha, windowStart }) => {
+    const findings = findingsOf(threads, headSha);
+    if (!summaryOf(comments, windowStart)) return makeResult(name, 'pending', findings);
+    return makeResult(name, findings.length ? 'findings' : 'clean', findings);
+  };
+
 const claude = {
   requiresToken: true,
-  // The full gate protects the Claude token and its cost.
-  skipReason({ sender, allowedBots, pr, ...prContext }) {
-    if (pr.user.type === 'Bot') return 'the PR author is a bot';
-    return sender.type === 'Bot' && !isAllowedBotUser(sender, allowedBots)
-      ? `the bot ${sender.login} started this run`
-      : pullRequestSkipReason({ pr, ...prContext });
-  },
-  // Pending until the marked summary arrives inside the run window. The marked
-  // unresolved threads for this head, from any run, are the findings.
-  round({ comments, threads }, { headSha, windowStart }) {
-    const findings = attributedFindings(threads, headSha);
-    if (!summarySeen(comments, windowStart)) return makeResult('claude', 'pending', findings);
-    return makeResult('claude', findings.length ? 'findings' : 'clean', findings);
-  },
+  skipReason: strictSkipReason,
+  round: markedRound('claude', attributedFindings, summarySeen),
+};
+
+const opencode = {
+  requiresToken: true,
+  skipReason: strictSkipReason,
+  round: markedRound('opencode', opencodeFindings, opencodeSummarySeen),
 };
 
 // Register a provider here. Adding one needs no change to aggregation.
-export const PROVIDERS = { codex, claude };
+export const PROVIDERS = { codex, claude, opencode };

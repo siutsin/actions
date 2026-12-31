@@ -1,13 +1,19 @@
 name: AI review
-description: Gate PRs on enabled review providers. Codex waits for the Connector. Claude runs on opt-in.
+description: Gate PRs on enabled review providers. Codex waits for the Connector. Claude and OpenCode run on opt-in.
 
 inputs:
   providers:
-    description: Providers to enable, as a comma-separated set. One of codex, claude or none. Codex runs no AI itself. Claude runs only when listed.
+    description: Providers to enable, as a comma-separated set of codex, claude, opencode or none. Codex runs no AI. Claude and OpenCode run on opt-in.
     default: codex
   claude_code_oauth_token:
     description: Claude Code OAuth token. Required only when claude is enabled.
     default: ""
+  opencode_api_key:
+    description: OpenCode API key. Required only when opencode is enabled.
+    default: ""
+  opencode_model:
+    description: OpenCode model.
+    default: opencode-go/kimi-k3.1-pro
   wait_minutes:
     description: Minutes to wait for every enabled provider to finish.
     default: "15"
@@ -18,10 +24,10 @@ inputs:
     description: Set to true to review draft PRs too.
     default: "false"
   allowed_roles:
-    description: Whose PRs Claude accepts. A comma-separated list of OWNER, MEMBER and COLLABORATOR.
+    description: Whose PRs Claude and OpenCode accept. A comma-separated list of OWNER, MEMBER and COLLABORATOR.
     default: OWNER
   allowed_bots:
-    description: A comma-separated list of bots Claude accepts as the sender on a human PR, such as renovate. Bot-authored PRs always skip review.
+    description: A comma-separated list of bots Claude and OpenCode accept as sender, such as renovate. Bot-authored PRs always skip review.
     default: ""
   model:
     description: Claude model.
@@ -33,7 +39,7 @@ inputs:
     description: Most turns per run. Empty sets no limit, so only the timeout of the job applies.
     default: "30"
   instructions:
-    description: Extra review instructions for the calling repository.
+    description: Extra review instructions for Claude and OpenCode in the calling repository.
     default: ""
 
 runs:
@@ -47,12 +53,13 @@ runs:
         ALLOWED_BOTS: ${{ inputs.allowed_bots }}
         ALLOWED_ROLES: ${{ inputs.allowed_roles }}
         CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.claude_code_oauth_token }}
+        OPENCODE_API_KEY: ${{ inputs.opencode_api_key }}
         GH_TOKEN: ${{ github.token }}
         REVIEW_DRAFTS: ${{ inputs.review_drafts }}
       run: node "$GITHUB_ACTION_PATH/index.js"
 
     - name: Checkout
-      if: ${{ steps.gate.outputs.claude-should-run == 'true' }}
+      if: ${{ steps.gate.outputs.claude-should-run == 'true' || steps.gate.outputs.opencode-should-run == 'true' }}
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
@@ -102,6 +109,20 @@ runs:
           Pass every `gh` comment through a quoted heredoc: `--body-file - <<'EOF'`.
           The shell runs text in backticks inside double quotes, so it would be lost.
 
+    - name: Run OpenCode
+      id: opencode
+      if: ${{ steps.gate.outputs.opencode-should-run == 'true' }}
+      continue-on-error: true
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        INSTRUCTIONS: ${{ inputs.instructions }}
+        OPENCODE_API_KEY: ${{ inputs.opencode_api_key }}
+        OPENCODE_MODEL: ${{ inputs.opencode_model }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+      run: node "$GITHUB_ACTION_PATH/run-opencode.js"
+
     - name: Set the ai-review check
       shell: bash
       env:
@@ -109,10 +130,12 @@ runs:
         ALLOWED_BOTS: ${{ inputs.allowed_bots }}
         ALLOWED_ROLES: ${{ inputs.allowed_roles }}
         CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.claude_code_oauth_token }}
+        OPENCODE_API_KEY: ${{ inputs.opencode_api_key }}
         FAIL_ON_TIMEOUT: ${{ inputs.fail_on_timeout }}
         GH_TOKEN: ${{ github.token }}
         REVIEW_DRAFTS: ${{ inputs.review_drafts }}
         WAIT_MINUTES: ${{ inputs.wait_minutes }}
         WINDOW_START: ${{ steps.gate.outputs.window-start }}
         CLAUDE_STEP_OUTCOME: ${{ steps.claude.outcome }}
+        OPENCODE_STEP_OUTCOME: ${{ steps.opencode.outcome }}
       run: node "$GITHUB_ACTION_PATH/index.js" check

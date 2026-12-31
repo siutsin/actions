@@ -16,47 +16,51 @@ const context = () => ({
   repository: env.GITHUB_REPOSITORY,
   // For example me/repo/.github/workflows/ai-review.yaml@refs/pull/1/merge
   workflowPath: env.GITHUB_WORKFLOW_REF.replace(`${env.GITHUB_REPOSITORY}/`, '').split('@')[0],
-  allowedRoles: enabled.includes('claude') ? parseRoles(env.ALLOWED_ROLES) : [],
+  allowedRoles: enabled.includes('claude') || enabled.includes('opencode') ? parseRoles(env.ALLOWED_ROLES) : [],
   allowedBots,
   reviewDrafts: env.REVIEW_DRAFTS === 'true',
   skipIfChanged: [],
   changedFiles: () => changedFiles(pr.url),
 });
-const tokenError = (name) =>
-  PROVIDERS[name].requiresToken && !env.CLAUDE_CODE_OAUTH_TOKEN
-    ? 'claude_code_oauth_token is required when provider is claude'
-    : null;
+const tokenError = (name) => {
+  if (!PROVIDERS[name].requiresToken) return null;
+  if (name === 'claude')
+    return env.CLAUDE_CODE_OAUTH_TOKEN ? null : 'claude_code_oauth_token is required when provider is claude';
+  return env.OPENCODE_API_KEY ? null : 'opencode_api_key is required when provider is opencode';
+};
 
 // Phase 1: decide which providers run. Never fails the job here, so a later
 // provider is never skipped by an earlier one's failure. The check phase
 // recomputes the same states and sets the one ai-review result.
 function gate() {
-  const finish = (claudeShouldRun) =>
+  const finish = (claudeShouldRun, opencodeShouldRun) =>
     appendFileSync(
       env.GITHUB_OUTPUT,
-      `claude-should-run=${claudeShouldRun}\nwindow-start=${new Date().toISOString()}\nreporting=${reporting('always', 'true')}\nallowed-bots=${allowedBots}\n`,
+      `claude-should-run=${claudeShouldRun}\nopencode-should-run=${opencodeShouldRun}\nwindow-start=${new Date().toISOString()}\nreporting=${reporting('always', 'true')}\nallowed-bots=${allowedBots}\n`,
     );
   if (!enabled.length) {
     console.log('::notice title=AI review disabled::AI review did not run, because providers is none.');
-    finish(false);
+    finish(false, false);
     return;
   }
   if (env.GITHUB_EVENT_NAME !== 'pull_request') {
     console.log(
       `::notice title=AI review skipped::AI review did not run, because the event ${env.GITHUB_EVENT_NAME} is not supported.`,
     );
-    finish(false);
+    finish(false, false);
     return;
   }
   const ctx = context();
   let claudeShouldRun = false;
+  let opencodeShouldRun = false;
   for (const name of enabled) {
     const reason = PROVIDERS[name].skipReason(ctx);
     if (reason) console.log(`::notice title=AI review skipped::${name} did not run, because ${reason}.`);
     else if (tokenError(name)) console.log(`::error::${tokenError(name)}.`);
     else if (name === 'claude') claudeShouldRun = true;
+    else if (name === 'opencode') opencodeShouldRun = true;
   }
-  finish(claudeShouldRun);
+  finish(claudeShouldRun, opencodeShouldRun);
 }
 
 const num = (name, value, fallback) => {
@@ -82,6 +86,13 @@ function check() {
     if (error) return makeResult(name, 'error', [], error);
     if (name === 'claude' && env.CLAUDE_STEP_OUTCOME === 'failure')
       return makeResult(name, 'error', [], 'Claude step failed before its marked summary arrived.');
+    if (name === 'opencode' && env.OPENCODE_STEP_OUTCOME === 'failure')
+      return makeResult(
+        name,
+        'error',
+        [],
+        'OpenCode step failed. See its log and, if posted, the summary comment on the PR.',
+      );
     return makeResult(name, 'pending');
   });
   const failOnTimeout = env.FAIL_ON_TIMEOUT !== 'false';
@@ -116,6 +127,8 @@ function check() {
   const timeoutDetail = (result) => {
     if (result.provider === 'claude')
       return `Claude review did not finish for ${headSha} within ${waitMinutes} min — the marked summary never arrived.`;
+    if (result.provider === 'opencode')
+      return `OpenCode review did not finish for ${headSha} within ${waitMinutes} min — the marked summary never arrived.`;
     if (result.detail === 'open-threads')
       return `Codex review for ${headSha} is clean but its threads are still unresolved after ${waitMinutes} min.`;
     if (result.detail === 'findings-no-threads')
