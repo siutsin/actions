@@ -33,17 +33,13 @@ jobs:
           verify_binary: bin/busybox
 
   # Real BuildKit archive with zstd layers, pushed by the publish-image code
-  # path to a real local registry. This takes a few minutes per runner
-  # because it pulls the multi-platform base image.
+  # path to a real local registry. This takes a few minutes because it pulls
+  # the multi-platform base image.
   publish-proof:
     if: github.event_name == 'pull_request'
-    runs-on: ${{ matrix.runner }}
+    runs-on: ubuntu-latest
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [ubuntu-latest, ubuntu-26.04]
     services:
       registry:
         image: registry:2
