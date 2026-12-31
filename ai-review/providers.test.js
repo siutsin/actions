@@ -76,6 +76,38 @@ test('codex skips forks and drafts only', () => {
   assert.equal(PROVIDERS.codex.skipReason(gateCtx({ pr: pr({ author_association: 'COLLABORATOR' }) })), null);
 });
 
+test('codex skips a bot author, whatever the login', () => {
+  const botAuthor = (login) => pr({ user: { type: 'Bot', login } });
+  assert.equal(PROVIDERS.codex.skipReason(gateCtx({ pr: botAuthor('renovate[bot]') })), 'the PR author is a bot');
+  assert.equal(PROVIDERS.codex.skipReason(gateCtx({ pr: botAuthor('anything') })), 'the PR author is a bot');
+  // The bot reason wins over fork and draft.
+  const botForkDraft = pr({ user: { type: 'Bot', login: 'x' }, head: { repo: null }, draft: true });
+  assert.equal(PROVIDERS.codex.skipReason(gateCtx({ pr: botForkDraft })), 'the PR author is a bot');
+  // A human with a bot-like login is still reviewed.
+  assert.equal(
+    PROVIDERS.codex.skipReason(gateCtx({ pr: pr({ user: { type: 'User', login: 'renovate[bot]' } }) })),
+    null,
+  );
+});
+
+test('claude skips a bot author even when the bot is allowed', () => {
+  const botAuthor = pr({ user: { type: 'Bot', login: 'renovate[bot]' } });
+  // The sender is human and the bot is in allowed_bots. The author is still skipped.
+  assert.equal(
+    PROVIDERS.claude.skipReason(gateCtx({ pr: botAuthor, sender: user, allowedBots: ['renovate'] })),
+    'the PR author is a bot',
+  );
+  assert.equal(PROVIDERS.claude.skipReason(gateCtx({ pr: botAuthor })), 'the PR author is a bot');
+  // The bot reason wins over fork and draft.
+  const botForkDraft = pr({ user: { type: 'Bot', login: 'x' }, head: { repo: null }, draft: true });
+  assert.equal(PROVIDERS.claude.skipReason(gateCtx({ pr: botForkDraft, sender: user })), 'the PR author is a bot');
+  // A human with a bot-like login is not skipped for the author.
+  assert.equal(
+    PROVIDERS.claude.skipReason(gateCtx({ pr: pr({ user: { type: 'User', login: 'renovate[bot]' } }) })),
+    null,
+  );
+});
+
 test('claude uses the full gate', () => {
   const bot = { type: 'Bot', login: 'renovate[bot]' };
   assert.equal(PROVIDERS.claude.skipReason(gateCtx()), null);

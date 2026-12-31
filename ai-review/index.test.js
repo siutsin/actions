@@ -222,6 +222,26 @@ test('gate skips a bot that is not allowed for claude', () => {
   const got = gate({ env: { AI_REVIEW_PROVIDERS: 'claude', CLAUDE_CODE_OAUTH_TOKEN: 'tok' }, event });
   assert.match(got.stdout, /claude did not run, because the bot renovate\[bot\]/);
 });
+const botPrEvent = () => prEvent({ user: { type: 'Bot', login: 'renovate[bot]' } });
+test('gate skips a bot-authored PR for every provider', () => {
+  // The sender is human (the prEvent default) and the bot is in allowed_bots.
+  const got = gate({
+    env: { AI_REVIEW_PROVIDERS: 'codex,claude', CLAUDE_CODE_OAUTH_TOKEN: 'tok', ALLOWED_BOTS: 'renovate' },
+    event: botPrEvent(),
+  });
+  assert.equal(got.status, 0);
+  assert.match(got.stdout, /codex did not run, because the PR author is a bot\./);
+  assert.match(got.stdout, /claude did not run, because the PR author is a bot\./);
+  assert.match(got.output, /claude-should-run=false/);
+});
+test('gate does not skip a human with a bot-like login', () => {
+  const got = gate({
+    env: { AI_REVIEW_PROVIDERS: 'codex,claude', CLAUDE_CODE_OAUTH_TOKEN: 'tok' },
+    event: prEvent({ user: { type: 'User', login: 'renovate[bot]' } }),
+  });
+  assert.doesNotMatch(got.stdout, /PR author is a bot/);
+  assert.match(got.output, /claude-should-run=true/);
+});
 test('gate lets an allowed bot push run claude', () => {
   const event = { ...prEvent(), sender: { type: 'Bot', login: 'renovate[bot]' } };
   const got = gate({
@@ -317,6 +337,19 @@ test('check passes drafts and forks without polling', () => {
   const fork = check({ event: prEvent({ head: { sha: 'abc123', repo: { full_name: 'me/fork' } } }) });
   assert.equal(fork.status, 0);
   assert.match(fork.stdout, /AI review passed/);
+});
+test('check passes bot-authored PRs without polling', () => {
+  // The fake gh returns no verdict. Any poll would end in a timeout failure,
+  // so a pass proves that no provider polled for a verdict.
+  for (const providers of ['codex', 'claude', 'codex,claude']) {
+    const got = check({
+      env: { AI_REVIEW_PROVIDERS: providers, CLAUDE_CODE_OAUTH_TOKEN: 'tok', ALLOWED_BOTS: 'renovate' },
+      event: botPrEvent(),
+    });
+    assert.equal(got.status, 0, providers);
+    assert.match(got.stdout, /AI review passed/);
+    assert.doesNotMatch(got.stdout, /Waiting for/);
+  }
 });
 test('check passes with no providers', () => {
   const got = check({ env: { AI_REVIEW_PROVIDERS: 'none' } });

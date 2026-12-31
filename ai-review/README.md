@@ -126,9 +126,10 @@ The check passes and a notice gives the reason if:
 
 - `providers` is `none`.
 - The event is not `pull_request`. The required check name only exists on `pull_request` runs.
+- The PR author is a bot. Detection uses `pull_request.user.type`, and the check is `user.type === 'Bot'`. The login string does not matter. Every enabled provider skips the PR and the check passes. `allowed_bots` does not re-enable review for a bot-authored PR.
 - The PR comes from a fork, or is a draft and `review_drafts` is not `true`.
 
-Codex skips nothing else. Every other PR must get a verdict, or the check fails at the timeout. A skipped provider does not fail a combined check.
+Codex skips only bot authors, forks and drafts. Every other PR must get a verdict, or the check fails at the timeout. A skipped provider does not fail a combined check.
 
 Claude also skips if:
 
