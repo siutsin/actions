@@ -4,6 +4,8 @@ Publish the scanned OCI archive from [build-image](../build-image) to GitHub Con
 
 The push first rewrites the archive with Skopeo on the runner. Skopeo changes the index when it writes it. For example, it adds a zstd annotation for entries with zstd layers. So the action publishes the rewritten index by digest. If the rewrite changes a child digest, the action publishes the original archive.
 
+After GitHub signs the digest, the action sets each tag through the registry API. It reads the signed manifest by digest and uploads the same bytes under each tag name. It copies no layers and uploads no child manifests again, so each tag resolves to the signed digest.
+
 Use a hosted Ubuntu runner with Node.js and Skopeo. Give only the publish job write access. Download the archive from the same trusted run. Serialise all publishers for each image because the registry check and tag update are separate operations.
 
 ## Example
