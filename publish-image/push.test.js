@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { runOnFakeRunner } from '../lib/fake-runner.js';
 
-const digest = 'sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a';
+const digest = 'sha256:3f4fd586ef426e8fc33d108ea8280de33e5cffcb58ce63421f973b0ceab5f872';
 
 function push(overrides) {
   const env = {
@@ -44,7 +44,11 @@ global.fetch = async (url, {headers}) => {
         `#!${process.execPath}
 if (process.env.GH_TOKEN) process.exit(1);
 require('node:fs').appendFileSync('${path('log')}', process.argv.slice(2).join(' ') + '\\n');
-process.stdout.write('{}');
+if (process.argv[2] === 'inspect') {
+  const convertedBytes = '{"mediaType":"application/vnd.oci.image.index.v1+json"}';
+  const listBytes = '{"schemaVersion":2,"mediaType":"application/vnd.docker.distribution.manifest.list.v2+json","manifests":[]}';
+  process.stdout.write(process.argv.at(-1).endsWith('converted.tar') ? convertedBytes : listBytes);
+} else process.stdout.write('{}');
 `,
         { mode: 0o755 },
       );
@@ -67,8 +71,9 @@ for (const overrides of [
     assert.equal(Buffer.from(credentials.auths['ghcr.io'].auth, 'base64').toString(), 'actor:fixture-password');
     assert.equal(output, `home=${home}\nimage=ghcr.io/owner/repo/app\ndigest=${digest}\n`);
     assert.deepEqual(log, [
-      'inspect --raw oci-archive:/image.tar',
-      `copy --all --preserve-digests --authfile ${home}/.docker/config.json oci-archive:/image.tar docker://ghcr.io/owner/repo/app@${digest}`,
+      `copy --all oci-archive:/image.tar oci-archive:${home}/converted.tar`,
+      `inspect --raw oci-archive:${home}/converted.tar`,
+      `copy --all --preserve-digests --authfile ${home}/.docker/config.json oci-archive:${home}/converted.tar docker://ghcr.io/owner/repo/app@${digest}`,
     ]);
   });
 }

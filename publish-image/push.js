@@ -57,12 +57,15 @@ const home = mkdtempSync(join(RUNNER_TEMP, 'ghcr-'));
 mkdirSync(join(home, '.docker'));
 const file = join(home, '.docker', 'config.json');
 writeFileSync(file, JSON.stringify({ auths: { 'ghcr.io': { auth } } }), { mode: 0o600 });
+// Convert locally first: zstd layers need an OCI index, so a Docker manifest list changes digest on conversion.
 const archive = `oci-archive:${ARCHIVE}`;
-const raw = execFileSync('skopeo', ['inspect', '--raw', archive]);
+const converted = `oci-archive:${join(home, 'converted.tar')}`;
+execFileSync('skopeo', ['copy', '--all', archive, converted], { stdio: 'inherit' });
+const raw = execFileSync('skopeo', ['inspect', '--raw', converted]);
 const digest = `sha256:${createHash('sha256').update(raw).digest('hex')}`;
 execFileSync(
   'skopeo',
-  ['copy', '--all', '--preserve-digests', '--authfile', file, archive, `docker://${image}@${digest}`],
+  ['copy', '--all', '--preserve-digests', '--authfile', file, converted, `docker://${image}@${digest}`],
   { stdio: 'inherit' },
 );
 appendFileSync(GITHUB_OUTPUT, `home=${home}\nimage=${image}\ndigest=${digest}\n`);
