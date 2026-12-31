@@ -50,7 +50,7 @@ const codex = {
     return null;
   },
   round({ comments, threads }, { headSha }) {
-    const { verdict, older } = verdictFor(comments, CODEX_BOT_LOGIN, headSha);
+    const verdict = verdictFor(comments, CODEX_BOT_LOGIN, headSha);
     const bound = boundThreads(threads, CODEX_BOT_LOGIN, headSha);
     const findings = bound.filter((thread) => !thread.isResolved).map(({ path, line }) => ({ path, line }));
     const decision = decide(verdict, findings);
@@ -70,7 +70,6 @@ const codex = {
     if (state === 'pending') {
       if (unreachable) detail = 'findings-no-threads';
       else if (verdict && findings.length) detail = 'open-threads';
-      else if (older) detail = 'older';
     }
     return makeResult('codex', state, findings, detail);
   },

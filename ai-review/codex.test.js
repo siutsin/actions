@@ -24,7 +24,7 @@ test('a clean verdict for the head', () => {
     botLogin,
     head,
   );
-  assert.deepEqual(got, { verdict: { hasUnresolvedFindings: false }, older: 0 });
+  assert.deepEqual(got, { hasUnresolvedFindings: false });
 });
 test('a findings verdict for the head', () => {
   const got = verdictFor(
@@ -32,7 +32,7 @@ test('a findings verdict for the head', () => {
     botLogin,
     head,
   );
-  assert.deepEqual(got, { verdict: { hasUnresolvedFindings: true }, older: 0 });
+  assert.deepEqual(got, { hasUnresolvedFindings: true });
 });
 test('the last verdict for the head wins', () => {
   const got = verdictFor(
@@ -43,11 +43,11 @@ test('the last verdict for the head wins', () => {
     botLogin,
     head,
   );
-  assert.deepEqual(got.verdict, { hasUnresolvedFindings: true });
+  assert.deepEqual(got, { hasUnresolvedFindings: true });
 });
 test('a verdict for the head without the findings flag does not count', () => {
   const got = verdictFor([comment(state({ code_review: { commit_sha: head } }))], botLogin, head);
-  assert.deepEqual(got, { verdict: null, older: 0 });
+  assert.equal(got, null);
 });
 test('verdicts for older commits do not count', () => {
   const got = verdictFor(
@@ -55,7 +55,7 @@ test('verdicts for older commits do not count', () => {
     botLogin,
     head,
   );
-  assert.deepEqual(got, { verdict: null, older: 1 });
+  assert.equal(got, null);
 });
 test('comments of others and text without a verdict do not count', () => {
   const got = verdictFor(
@@ -63,11 +63,11 @@ test('comments of others and text without a verdict do not count', () => {
     botLogin,
     head,
   );
-  assert.deepEqual(got, { verdict: null, older: 0 });
+  assert.equal(got, null);
 });
 test('a verdict without a commit does not count', () => {
   const got = verdictFor([comment(state({ has_unresolved_findings: true }))], botLogin, head);
-  assert.deepEqual(got, { verdict: null, older: 0 });
+  assert.equal(got, null);
 });
 test('the bot login ignores case and the [bot] suffix', () => {
   const got = verdictFor(
@@ -80,7 +80,7 @@ test('the bot login ignores case and the [bot] suffix', () => {
     botLogin,
     head,
   );
-  assert.deepEqual(got.verdict, { hasUnresolvedFindings: false });
+  assert.deepEqual(got, { hasUnresolvedFindings: false });
 });
 
 const thread = (fields = {}) => ({
@@ -88,7 +88,7 @@ const thread = (fields = {}) => ({
   comments: {
     nodes: [
       {
-        author: { login: 'chatgpt-codex-connector' },
+        author: { __typename: 'Bot', login: 'chatgpt-codex-connector' },
         path: 'src/a.js',
         line: 7,
         originalCommit: { oid: head },
@@ -119,6 +119,11 @@ test('drops threads of other reviews', () => {
 test('drops threads without a review', () => {
   const t = thread();
   t.comments.nodes[0].originalCommit = null;
+  assert.deepEqual(boundThreads([t], botLogin, head), []);
+});
+test('drops threads by a human account with the bot name', () => {
+  const t = thread();
+  t.comments.nodes[0].author = { __typename: 'User', login: 'chatgpt-codex-connector' };
   assert.deepEqual(boundThreads([t], botLogin, head), []);
 });
 test('drops threads of other authors', () => {

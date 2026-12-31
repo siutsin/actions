@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -65,7 +65,7 @@ const verdictComment = (sha = 'abc123', unresolved = false) => ({
   created_at: '2026-01-01T00:05:00.000Z',
 });
 const claudeSummary = {
-  user: { login: 'github-actions[bot]' },
+  user: { type: 'Bot', login: 'claude[bot]' },
   body: '[ai-review-claude-summary]\nDone',
   created_at: '2026-01-01T00:07:00.000Z',
 };
@@ -76,7 +76,7 @@ const codexThread = {
   comments: {
     nodes: [
       {
-        author: { login: 'chatgpt-codex-connector' },
+        author: { __typename: 'Bot', login: 'chatgpt-codex-connector' },
         body: 'Bug',
         path: 'src/a.js',
         line: 7,
@@ -91,7 +91,7 @@ const claudeThread = {
   comments: {
     nodes: [
       {
-        author: { login: 'github-actions' },
+        author: { __typename: 'Bot', login: 'claude' },
         body: '[ai-review-claude] Bug',
         path: 'src/b.js',
         line: 2,
@@ -110,7 +110,6 @@ function run(
     comments = [[]],
     threads = [cleanPage],
     files = 'README.md\n',
-    summary = true,
     failFirstComments = false,
     failAllComments = false,
   } = {},
@@ -141,7 +140,6 @@ function run(
       GITHUB_REPOSITORY: 'me/repo',
       GITHUB_WORKFLOW_REF: 'me/repo/.github/workflows/ai-review.yaml@refs/pull/1/merge',
     };
-    if (summary) spawnEnv.GITHUB_STEP_SUMMARY = join(dir, 'summary');
     for (const [key, value] of Object.entries(env)) {
       if (value === null) delete spawnEnv[key];
       else spawnEnv[key] = value;
@@ -159,7 +157,6 @@ function run(
       stdout,
       stderr,
       output: readFileSync(join(dir, 'output'), 'utf8'),
-      summaryText: existsSync(join(dir, 'summary')) ? readFileSync(join(dir, 'summary'), 'utf8') : null,
     };
   } finally {
     rmSync(dir, { recursive: true });
@@ -238,13 +235,11 @@ test('check passes a clean codex verdict', () => {
   const got = check({ comments: [[[verdictComment()]]] });
   assert.equal(got.status, 0);
   assert.match(got.stdout, /AI review passed/);
-  assert.equal(got.summaryText, '- codex: clean\n');
 });
 test('check fails codex findings with annotations', () => {
   const got = check({ comments: [[[verdictComment('abc123', true)]]], threads: [pageWith([codexThread])] });
   assert.equal(got.status, 1);
   assert.match(got.stdout, /::error file=src\/a\.js,line=7::Unresolved codex finding/);
-  assert.equal(got.summaryText, '- codex: findings (1 unresolved)\n');
 });
 test('check fails a codex finding without a line', () => {
   const thread = structuredClone(codexThread);
@@ -261,33 +256,17 @@ test('check fails at the codex timeout', () => {
   });
   assert.equal(got.status, 1);
   assert.match(got.stdout, /::error::Codex review did not arrive for abc123 within 0 min/);
-  assert.doesNotMatch(got.stdout, /older commits/);
-});
-test('check says so when only older verdicts exist', () => {
-  const got = check({ comments: [[[verdictComment('old999', true)]]] });
-  assert.equal(got.status, 1);
-  assert.match(got.stdout, /Only verdicts for older commits exist\./);
 });
 test('check passes at the timeout when fail_on_timeout is false', () => {
-  const got = check({ env: { FAIL_ON_TIMEOUT: 'false' }, summary: false });
+  const got = check({ env: { FAIL_ON_TIMEOUT: 'false' } });
   assert.equal(got.status, 0);
   assert.match(got.stdout, /AI review passed/);
   assert.match(got.stdout, /::warning::Codex review did not arrive/);
-  assert.equal(got.summaryText, null);
 });
 test('check rejects a non-number wait_minutes', () => {
   const got = check({ env: { WAIT_MINUTES: 'x' }, comments: [[[verdictComment()]]] });
   assert.equal(got.status, 1);
   assert.match(got.stdout, /wait_minutes must be a non-negative number/);
-});
-test('check rejects a negative poll interval', () => {
-  const got = check({ env: { WAIT_MINUTES: '1', AI_REVIEW_POLL_SECONDS: '-1' }, comments: [[[verdictComment()]]] });
-  assert.equal(got.status, 1);
-  assert.match(got.stdout, /AI_REVIEW_POLL_SECONDS must be a non-negative number/);
-});
-test('check uses the default poll interval when empty', () => {
-  const got = check({ env: { AI_REVIEW_POLL_SECONDS: '' }, comments: [[[verdictComment()]]] });
-  assert.equal(got.status, 0);
 });
 test('check reads comments page by page', () => {
   const many = Array.from({ length: 100 }, () => ({
@@ -304,28 +283,10 @@ test('check reads threads page by page', () => {
   const got = check({ comments: [[[verdictComment()]]], threads: [first, cleanPage] });
   assert.equal(got.status, 0);
 });
-test('check waits for a later verdict', () => {
-  const got = check({
-    comments: [[[]], [[verdictComment()]]],
-    env: { WAIT_MINUTES: '1', AI_REVIEW_POLL_SECONDS: '0.01' },
-  });
-  assert.equal(got.status, 0);
-  assert.match(got.stdout, /Waiting for codex/);
-});
-test('check retries a failed gh call', () => {
-  const got = check({
-    failFirstComments: true,
-    comments: [[[verdictComment()]]],
-    env: { WAIT_MINUTES: '1', AI_REVIEW_POLL_SECONDS: '0' },
-  });
-  assert.equal(got.status, 0);
-  assert.match(got.stdout, /Could not read provider results yet/);
-});
 test('check fails a failed gh call at the deadline', () => {
   const got = check({ failFirstComments: true, comments: [[[verdictComment()]]] });
   assert.equal(got.status, 1);
   assert.match(got.stdout, /Could not read provider results for abc123 before the deadline/);
-  assert.equal(got.summaryText, '- codex: error\n');
 });
 test('check passes on other events', () => {
   const got = check({ env: { GITHUB_EVENT_NAME: 'push' }, event: { sender: user } });
@@ -340,15 +301,14 @@ test('check annotates open threads at the deadline', () => {
     got.stdout,
     /::error::Codex review for abc123 is clean but its threads are still unresolved after 0 min\./,
   );
-  assert.equal(got.summaryText, '- codex: timeout (1 unresolved)\n');
 });
 test('check passes drafts and forks without polling', () => {
   const draft = check({ event: prEvent({ draft: true }) });
   assert.equal(draft.status, 0);
-  assert.equal(draft.summaryText, '- codex: skipped\n');
+  assert.match(draft.stdout, /AI review passed/);
   const fork = check({ event: prEvent({ head: { sha: 'abc123', repo: { full_name: 'me/fork' } } }) });
   assert.equal(fork.status, 0);
-  assert.equal(fork.summaryText, '- codex: skipped\n');
+  assert.match(fork.stdout, /AI review passed/);
 });
 test('check passes with no providers', () => {
   const got = check({ env: { AI_REVIEW_PROVIDERS: 'none' } });
@@ -371,7 +331,6 @@ test('check passes a clean claude summary', () => {
     comments: [[[claudeSummary]]],
   });
   assert.equal(got.status, 0);
-  assert.equal(got.summaryText, '- claude: clean\n');
 });
 test('check fails attributed claude findings', () => {
   const got = check({
@@ -403,7 +362,6 @@ test('combined providers pass when both are clean', () => {
     comments: [[[verdictComment(), claudeSummary]]],
   });
   assert.equal(got.status, 0);
-  assert.equal(got.summaryText, '- codex: clean\n- claude: clean\n');
 });
 test('combined providers wait for every provider before failing', () => {
   const got = check({
@@ -414,7 +372,6 @@ test('combined providers wait for every provider before failing', () => {
   assert.equal(got.status, 1);
   assert.match(got.stdout, /Waiting for claude/);
   assert.match(got.stdout, /::error file=src\/a\.js,line=7::Unresolved codex finding/);
-  assert.equal(got.summaryText, '- codex: findings (1 unresolved)\n- claude: clean\n');
 });
 test('combined providers fail on a missing claude token but still poll codex', () => {
   const got = check({
@@ -423,7 +380,6 @@ test('combined providers fail on a missing claude token but still poll codex', (
   });
   assert.equal(got.status, 1);
   assert.match(got.stdout, /claude_code_oauth_token is required/);
-  assert.equal(got.summaryText, '- codex: clean\n- claude: error\n');
 });
 test('combined providers pass when claude is skipped but codex is clean', () => {
   const got = check({
@@ -432,7 +388,6 @@ test('combined providers pass when claude is skipped but codex is clean', () => 
     comments: [[[verdictComment()]]],
   });
   assert.equal(got.status, 0);
-  assert.equal(got.summaryText, '- codex: clean\n- claude: skipped\n');
 });
 
 test('check passes findings resolved in the UI', () => {
@@ -440,13 +395,11 @@ test('check passes findings resolved in the UI', () => {
   thread.isResolved = true;
   const got = check({ comments: [[[verdictComment('abc123', true)]]], threads: [pageWith([thread])] });
   assert.equal(got.status, 0);
-  assert.equal(got.summaryText, '- codex: clean\n');
 });
 test('check fails a permanent read error even when fail_on_timeout is false', () => {
   const got = check({ failAllComments: true, env: { FAIL_ON_TIMEOUT: 'false' } });
   assert.equal(got.status, 1);
   assert.match(got.stdout, /Could not read provider results for abc123 before the deadline/);
-  assert.equal(got.summaryText, '- codex: error\n');
 });
 
 test('check fails when the claude step failed', () => {
@@ -456,7 +409,6 @@ test('check fails when the claude step failed', () => {
   });
   assert.equal(got.status, 1);
   assert.match(got.stdout, /::error::Claude step failed before its marked summary arrived\./);
-  assert.equal(got.summaryText, '- claude: error\n');
 });
 
 test('check reports findings without threads at the deadline', () => {
@@ -466,5 +418,17 @@ test('check reports findings without threads at the deadline', () => {
     got.stdout,
     /::error::Codex review reported findings for abc123 but no thread for this head arrived within 0 min\./,
   );
-  assert.equal(got.summaryText, '- codex: timeout\n');
+});
+test('check uses the default wait when wait_minutes is empty', () => {
+  const got = check({ env: { WAIT_MINUTES: '' }, comments: [[[verdictComment()]]] });
+  assert.equal(got.status, 0);
+});
+test('check uses the default wait when wait_minutes is unset', () => {
+  const got = check({ env: { WAIT_MINUTES: null }, comments: [[[verdictComment()]]] });
+  assert.equal(got.status, 0);
+});
+test('check rejects a negative wait_minutes', () => {
+  const got = check({ env: { WAIT_MINUTES: '-1' }, comments: [[[verdictComment()]]] });
+  assert.equal(got.status, 1);
+  assert.match(got.stdout, /wait_minutes must be a non-negative number/);
 });

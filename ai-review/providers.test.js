@@ -96,7 +96,7 @@ const codexThread = {
   comments: {
     nodes: [
       {
-        author: { login: 'chatgpt-codex-connector' },
+        author: { __typename: 'Bot', login: 'chatgpt-codex-connector' },
         body: 'Bug',
         path: 'src/a.js',
         line: 7,
@@ -133,7 +133,6 @@ test('codex round reports pending, clean and findings', () => {
     PROVIDERS.codex.round({ comments: [codexComment(headSha, true)], threads: [] }, ctx).detail,
     'findings-no-threads',
   );
-  assert.equal(PROVIDERS.codex.round({ comments: [codexComment('old999', true)], threads: [] }, ctx).detail, 'older');
 });
 
 const windowStart = '2026-01-01T00:00:00.000Z';
@@ -142,7 +141,7 @@ const claudeThread = {
   comments: {
     nodes: [
       {
-        author: { login: 'github-actions' },
+        author: { __typename: 'Bot', login: 'claude' },
         body: '[ai-review-claude] Bug',
         path: 'src/b.js',
         line: 2,
@@ -153,7 +152,7 @@ const claudeThread = {
   },
 };
 const claudeSummary = {
-  user: { login: 'github-actions[bot]' },
+  user: { type: 'Bot', login: 'claude[bot]' },
   body: '[ai-review-claude-summary]\nDone',
   createdAt: '2026-01-01T00:07:00.000Z',
 };

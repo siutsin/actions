@@ -9,7 +9,7 @@ const thread = (fields = {}, first = {}) => ({
   comments: {
     nodes: [
       {
-        author: { login: 'github-actions' },
+        author: { __typename: 'Bot', login: 'claude' },
         body: '[ai-review-claude] Bug here',
         path: 'src/a.js',
         line: 7,
@@ -26,10 +26,13 @@ test('keeps a marked finding for the head inside the window', () => {
   assert.deepEqual(attributedFindings([thread()], head), [{ path: 'src/a.js', line: 7 }]);
 });
 test('keeps a finding by claude[bot]', () => {
-  assert.equal(attributedFindings([thread({}, { author: { login: 'claude' } })], head).length, 1);
+  assert.equal(attributedFindings([thread({}, { author: { __typename: 'Bot', login: 'claude' } })], head).length, 1);
 });
 test('the [bot] suffix and case do not matter', () => {
-  assert.equal(attributedFindings([thread({}, { author: { login: 'GitHub-Actions[bot]' } })], head).length, 1);
+  assert.equal(
+    attributedFindings([thread({}, { author: { __typename: 'Bot', login: 'Claude[bot]' } })], head).length,
+    1,
+  );
 });
 test('drops resolved threads', () => {
   assert.deepEqual(attributedFindings([thread({ isResolved: true })], head), []);
@@ -38,6 +41,10 @@ test('drops threads without an author or a comment', () => {
   const noAuthor = thread({}, { author: null });
   const noComment = { isResolved: false, comments: { nodes: [] } };
   assert.deepEqual(attributedFindings([noAuthor, noComment], head), []);
+});
+test('drops threads by a human account with a bot name', () => {
+  const t = thread({}, { author: { __typename: 'User', login: 'claude' } });
+  assert.deepEqual(attributedFindings([t], head), []);
 });
 test('drops threads of other authors', () => {
   assert.deepEqual(attributedFindings([thread({}, { author: { login: 'renovate' } })], head), []);
@@ -59,7 +66,7 @@ test('keeps threads from before the run window', () => {
 });
 
 const comment = (fields = {}) => ({
-  user: { login: 'github-actions[bot]' },
+  user: { type: 'Bot', login: 'claude[bot]' },
   body: '[ai-review-claude-summary]\nSummary',
   createdAt: '2026-01-01T00:05:00.000Z',
   ...fields,
@@ -73,6 +80,9 @@ test('a summary before the window does not count', () => {
 });
 test('an unmarked summary does not count', () => {
   assert.equal(summarySeen([comment({ body: 'Summary' })], windowStart), false);
+});
+test('a summary by a human account with a bot name does not count', () => {
+  assert.equal(summarySeen([comment({ user: { type: 'User', login: 'claude[bot]' } })], windowStart), false);
 });
 test('a summary by another author does not count', () => {
   assert.equal(summarySeen([comment({ user: { login: 'me' } })], windowStart), false);

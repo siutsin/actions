@@ -13,11 +13,10 @@ export function parseState(body) {
   }
 }
 
-// The last verdict for headSha in the bot's comments, and how many verdicts
-// exist for other commits. Comments are { user, body }.
+// The last verdict for headSha in the bot's comments, or null. Comments are
+// { user, body }.
 export function verdictFor(comments, botLogin, headSha) {
   let verdict = null;
-  let older = 0;
   for (const comment of comments) {
     if (botName(comment.user.login) !== botLogin) continue;
     const state = parseState(comment.body);
@@ -25,9 +24,8 @@ export function verdictFor(comments, botLogin, headSha) {
     const sha = state.code_review?.commit_sha;
     if (sha === headSha && typeof state.has_unresolved_findings === 'boolean')
       verdict = { hasUnresolvedFindings: state.has_unresolved_findings };
-    else if (sha && sha !== headSha) older++;
   }
-  return { verdict, older };
+  return verdict;
 }
 
 // Every thread of the bot that belongs to a review of headSha, resolved or
@@ -37,7 +35,8 @@ export function boundThreads(threads, botLogin, headSha) {
   const bound = [];
   for (const thread of threads) {
     const first = thread.comments.nodes[0];
-    if (!first?.author || botName(first.author.login) !== botLogin) continue;
+    if (first?.author?.__typename !== 'Bot') continue;
+    if (botName(first.author.login) !== botLogin) continue;
     if (first.originalCommit?.oid !== headSha) continue;
     bound.push({ path: first.path, line: first.line, isResolved: thread.isResolved });
   }

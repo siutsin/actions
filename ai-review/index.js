@@ -8,9 +8,6 @@ const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
 const pr = event.pull_request;
 const enabled = parseProviders(env.AI_REVIEW_PROVIDERS);
 const allowedBots = parseBots(env.ALLOWED_BOTS);
-const summary = (text) => {
-  if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, text);
-};
 
 // The gate context both phases rebuild from the same env.
 const context = () => ({
@@ -102,9 +99,6 @@ function check() {
     }
     for (const result of results) {
       if (result.state === 'timeout' && !failed.includes(result)) console.log(`::warning::${result.detail}`);
-      summary(
-        `- ${result.provider}: ${result.state}${result.findings.length ? ` (${result.findings.length} unresolved)` : ''}\n`,
-      );
     }
     console.log(
       passed
@@ -116,8 +110,7 @@ function check() {
   if (results.every((result) => result.state !== 'pending')) return finish();
 
   const waitMinutes = num('wait_minutes', env.WAIT_MINUTES, 15);
-  // AI_REVIEW_POLL_SECONDS is an internal test seam, not a caller input. Production polls every 30 seconds.
-  const pollSeconds = num('AI_REVIEW_POLL_SECONDS', env.AI_REVIEW_POLL_SECONDS, 30);
+  const pollSeconds = 30;
   const headSha = pr.head.sha;
   const roundCtx = { headSha, windowStart: env.WINDOW_START };
   const timeoutDetail = (result) => {
@@ -127,7 +120,7 @@ function check() {
       return `Codex review for ${headSha} is clean but its threads are still unresolved after ${waitMinutes} min.`;
     if (result.detail === 'findings-no-threads')
       return `Codex review reported findings for ${headSha} but no thread for this head arrived within ${waitMinutes} min.`;
-    return `Codex review did not arrive for ${headSha} within ${waitMinutes} min — check Automatic review is on with trigger On every push for this repo.${result.detail === 'older' ? ' Only verdicts for older commits exist.' : ''}`;
+    return `Codex review did not arrive for ${headSha} within ${waitMinutes} min — check Automatic review is on with trigger On every push for this repo.`;
   };
   const ghJson = (args) => JSON.parse(execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
 
@@ -148,7 +141,7 @@ function check() {
   }
 
   const QUERY =
-    'query($owner:String!,$name:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100,after:$cursor){pageInfo{hasNextPage endCursor}nodes{isResolved comments(first:1){nodes{author{login} body path line createdAt originalCommit{oid}}}}}}}}';
+    'query($owner:String!,$name:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100,after:$cursor){pageInfo{hasNextPage endCursor}nodes{isResolved comments(first:1){nodes{author{__typename login} body path line createdAt originalCommit{oid}}}}}}}}';
 
   function fetchThreads() {
     const [owner, name] = env.GITHUB_REPOSITORY.split('/');
