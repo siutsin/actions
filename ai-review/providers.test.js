@@ -87,7 +87,7 @@ test('claude uses the full gate', () => {
 
 const headSha = 'abc123';
 const codexComment = (sha, unresolved) => ({
-  user: { login: 'chatgpt-codex-connector[bot]' },
+  user: { type: 'Bot', login: 'chatgpt-codex-connector[bot]' },
   body: `<!-- codex-review-state:v1 ${JSON.stringify({ code_review: { commit_sha: sha, status: 'completed', has_unresolved_findings: unresolved } })} -->`,
   createdAt: '2026-01-01T00:05:00.000Z',
 });

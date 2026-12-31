@@ -5,7 +5,7 @@ import { boundThreads, decide, parseState, verdictFor } from './codex.js';
 const botLogin = 'chatgpt-codex-connector';
 const head = 'abc123';
 const state = (fields) => `<!-- codex-review-state:v1 ${JSON.stringify(fields)} -->`;
-const comment = (body, login = 'chatgpt-codex-connector[bot]') => ({ user: { login }, body });
+const comment = (body, login = 'chatgpt-codex-connector[bot]') => ({ user: { type: 'Bot', login }, body });
 
 test('parses a nested verdict', () => {
   const body = `Please look. ${state({ code_review: { commit_sha: head, status: 'completed', has_unresolved_findings: true } })}`;
@@ -66,6 +66,14 @@ test('verdicts for older commits do not count', () => {
     head,
   );
   assert.equal(got, null);
+});
+test('a human account with the bot name does not count', () => {
+  const human = {
+    user: { type: 'User', login: 'chatgpt-codex-connector[bot]' },
+    body: state({ code_review: { commit_sha: head, status: 'completed', has_unresolved_findings: false } }),
+  };
+  const noUser = { user: null, body: human.body };
+  assert.deepEqual(verdictFor([human, noUser], botLogin, head), null);
 });
 test('comments of others and text without a verdict do not count', () => {
   const got = verdictFor(

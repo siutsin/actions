@@ -18,7 +18,7 @@ export function parseState(body) {
 export function verdictFor(comments, botLogin, headSha) {
   let verdict = null;
   for (const comment of comments) {
-    if (botName(comment.user.login) !== botLogin) continue;
+    if (comment.user?.type !== 'Bot' || botName(comment.user.login) !== botLogin) continue;
     const state = parseState(comment.body);
     if (!state) continue;
     // The verdict fields live inside code_review, next to status. Only a

@@ -60,7 +60,7 @@ const prEvent = (fields = {}) => ({
   },
 });
 const verdictComment = (sha = 'abc123', unresolved = false) => ({
-  user: { login: 'chatgpt-codex-connector[bot]' },
+  user: { type: 'Bot', login: 'chatgpt-codex-connector[bot]' },
   body: `<!-- codex-review-state:v1 ${JSON.stringify({ code_review: { commit_sha: sha, status: 'completed', has_unresolved_findings: unresolved } })} -->`,
   created_at: '2026-01-01T00:05:00.000Z',
 });
@@ -251,7 +251,15 @@ test('check fails a codex finding without a line', () => {
 test('check fails at the codex timeout', () => {
   const got = check({
     comments: [
-      [[{ user: { login: 'chatgpt-codex-connector[bot]' }, body: 'working', created_at: '2026-01-01T00:05:00.000Z' }]],
+      [
+        [
+          {
+            user: { type: 'Bot', login: 'chatgpt-codex-connector[bot]' },
+            body: 'working',
+            created_at: '2026-01-01T00:05:00.000Z',
+          },
+        ],
+      ],
     ],
   });
   assert.equal(got.status, 1);
