@@ -4,6 +4,7 @@ Reusable GitHub Actions.
 
 | Action                                           | Description                                                 |
 |--------------------------------------------------|-------------------------------------------------------------|
+| [`ai-review`](ai-review)                         | Gates PRs on the Codex Connector verdict, or Claude         |
 | [`build-image`](build-image)                     | Builds and scans an OCI archive for amd64 and arm64         |
 | [`changed-files`](changed-files)                 | Checks if a push or PR changes files that match a pattern   |
 | [`claude-review`](claude-review)                 | Reviews PRs with Claude and answers `@claude`               |
@@ -38,9 +39,9 @@ Each action has its own version and tags, for example `setup-mise/v1.0.0`. Pin t
 
 This action is not from GitHub. The goal is to keep this list short.
 
-| Action                                                                              | Used by                  | Reason                             |
-|-------------------------------------------------------------------------------------|--------------------------|------------------------------------|
-| [`anthropics/claude-code-action`](https://github.com/anthropics/claude-code-action) | `claude-review`          | Runs Claude and posts its comments |
+| Action                                                                              | Used by                      | Reason                             |
+|-------------------------------------------------------------------------------------|------------------------------|------------------------------------|
+| [`anthropics/claude-code-action`](https://github.com/anthropics/claude-code-action) | `ai-review`, `claude-review` | Runs Claude and posts its comments |
 
 ## Development
 
