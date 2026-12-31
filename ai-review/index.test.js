@@ -564,7 +564,10 @@ test('check fails when the opencode step failed', () => {
     comments: [[[opencodeSummary]]],
   });
   assert.equal(got.status, 1);
-  assert.match(got.stdout, /::error::OpenCode step failed before its marked summary arrived\./);
+  assert.match(
+    got.stdout,
+    /::error::OpenCode step failed\. See its log and, if posted, the summary comment on the PR\./,
+  );
 });
 test('combined codex and opencode pass when both are clean', () => {
   const got = check({

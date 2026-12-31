@@ -87,7 +87,12 @@ function check() {
     if (name === 'claude' && env.CLAUDE_STEP_OUTCOME === 'failure')
       return makeResult(name, 'error', [], 'Claude step failed before its marked summary arrived.');
     if (name === 'opencode' && env.OPENCODE_STEP_OUTCOME === 'failure')
-      return makeResult(name, 'error', [], 'OpenCode step failed before its marked summary arrived.');
+      return makeResult(
+        name,
+        'error',
+        [],
+        'OpenCode step failed. See its log and, if posted, the summary comment on the PR.',
+      );
     return makeResult(name, 'pending');
   });
   const failOnTimeout = env.FAIL_ON_TIMEOUT !== 'false';

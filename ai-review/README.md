@@ -152,7 +152,7 @@ Each round reads all PR comments (REST, paginated) and all review threads (Graph
 
 Claude attribution: Claude posts as `claude[bot]` under the default App token, so the prompt makes Claude mark every inline comment with `[ai-review-claude]` and its summary with `[ai-review-claude-summary]`. A Claude finding counts only when the thread has the inline marker and belongs to the head commit. The run window gates only the summary, never the threads. The marked summary ends the Claude wait. Findings that Claude puts only in a summary, without a marked inline thread, do not fail the check.
 
-OpenCode attribution: the runner posts with the job token as `github-actions[bot]`, so it marks every inline comment with `[ai-review-opencode]` and its summary with `[ai-review-opencode-summary]`. An OpenCode finding counts only when the thread has the inline marker and belongs to the head commit. The run window gates only the summary, never the threads. The marked summary ends the OpenCode wait. Findings that OpenCode puts only in a summary, without a marked inline thread, do not fail the check.
+OpenCode attribution: the runner posts with the job token as `github-actions[bot]`, so it marks every inline comment with `[ai-review-opencode]` and its summary with `[ai-review-opencode-summary]`. An OpenCode finding counts only when the thread has the inline marker and belongs to the head commit. The run window gates only the summary, never the threads. The marked summary ends the OpenCode wait. A finding that cannot be posted as an inline thread is listed in the summary and fails the check.
 
 Repolling is billed as runner minutes while the job waits. A review takes about 3 to 5 minutes. The default wait of 15 minutes caps the cost per push.
 
