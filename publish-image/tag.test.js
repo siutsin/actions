@@ -7,10 +7,10 @@ import { runOnFakeRunner } from '../lib/fake-runner.js';
 
 const image = 'ghcr.io/owner/app';
 const sha = '2a30fdce45cd8abe4cf8d705b656824fd9dd3a0f';
-const digest = 'sha256:abc';
 const auth = Buffer.from('actor:fixture-password').toString('base64');
 const body = '{"schemaVersion":2,"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[]}';
 const bodyHash = createHash('sha256').update(body).digest('hex');
+const digest = `sha256:${bodyHash}`;
 const indexType = 'application/vnd.oci.image.index.v1+json';
 
 function runTag(overrides, config, tags, tip) {
@@ -142,6 +142,7 @@ for (const [overrides, message] of [
   [{ GET_STATUS: '404' }, new RegExp(`registry returned HTTP 404 for ${digest}`)],
   [{ GET_TYPE: '' }, new RegExp(`registry returned no content type for ${digest}`)],
   [{ PUT_STATUS: '403' }, new RegExp(`tagging ${digest} as ${sha} failed \\(HTTP 403\\)`)],
+  [{ DIGEST: `sha256:${'0'.repeat(64)}` }, new RegExp(`registry returned ${digest} for sha256:${'0'.repeat(64)}`)],
 ]) {
   test(`fails tagging when the registry returns ${message}`, () => {
     const { status, stderr } = runTag(overrides, undefined, []);
