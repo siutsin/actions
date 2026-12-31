@@ -4,7 +4,12 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { runOnFakeRunner } from '../lib/fake-runner.js';
 
-const digest = 'sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a';
+const digests = {
+  ociList: 'sha256:717a5cc9d56e7df15d11e4e94ad0b4478f6879ff0925945e2966f87f7d069ea6',
+  dockerList: 'sha256:5d180e8c85a539ee4eb88837581e0759ed5bdedf72dc80d0ddba64bc800866e4',
+  dockerSingle: 'sha256:9c70ffaa1e06350b6bdf959e8c3e87efa383b2808d2584a8cee2a12ab49d9dd3',
+  ociSingle: 'sha256:6ece6defe7067e1c5455a7720c1189ad30f7f8efe78587bd7c06e64a80fe7770',
+};
 
 function push(overrides) {
   const env = {
@@ -44,7 +49,17 @@ global.fetch = async (url, {headers}) => {
         `#!${process.execPath}
 if (process.env.GH_TOKEN) process.exit(1);
 require('node:fs').appendFileSync('${path('log')}', process.argv.slice(2).join(' ') + '\\n');
-process.stdout.write('{}');
+if (process.argv[2] === 'inspect') {
+  const modes = {
+    'oci-list': ['{"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[{"digest":"sha256:aaa"}]}', ''],
+    'oci-single': ['{"schemaVersion":2,"layers":[]}', ''],
+    'docker-convert': ['{"mediaType":"application/vnd.docker.distribution.manifest.list.v2+json","manifests":[{"digest":"sha256:aaa"}]}', '{"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[{"digest":"sha256:aaa"}]}'],
+    'docker-keep': ['{"mediaType":"application/vnd.docker.distribution.manifest.list.v2+json","manifests":[{"digest":"sha256:aaa"}]}', '{"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[{"digest":"sha256:bbb"}]}'],
+    'docker-single': ['{"mediaType":"application/vnd.docker.distribution.manifest.v2+json","layers":[]}', '{"mediaType":"application/vnd.oci.image.manifest.v1+json","layers":[]}'],
+  };
+  const [original, converted] = modes[process.env.MODE || 'oci-list'];
+  process.stdout.write(process.argv.at(-1).endsWith('converted.tar') ? converted : original);
+} else process.stdout.write('{}');
 `,
         { mode: 0o755 },
       );
@@ -65,11 +80,38 @@ for (const overrides of [
     assert.match(home, /^\/temp\/ghcr-\w+$/);
     const credentials = JSON.parse(read(`${home}/.docker/config.json`));
     assert.equal(Buffer.from(credentials.auths['ghcr.io'].auth, 'base64').toString(), 'actor:fixture-password');
-    assert.equal(output, `home=${home}\nimage=ghcr.io/owner/repo/app\ndigest=${digest}\n`);
+    assert.equal(output, `home=${home}\nimage=ghcr.io/owner/repo/app\ndigest=${digests.ociList}\n`);
     assert.deepEqual(log, [
       'inspect --raw oci-archive:/image.tar',
-      `copy --all --preserve-digests --authfile ${home}/.docker/config.json oci-archive:/image.tar docker://ghcr.io/owner/repo/app@${digest}`,
+      `copy --all --preserve-digests --authfile ${home}/.docker/config.json oci-archive:/image.tar docker://ghcr.io/owner/repo/app@${digests.ociList}`,
     ]);
+  });
+}
+
+for (const [mode, digest, convertedUsed] of [
+  ['docker-convert', digests.ociList, true],
+  ['docker-keep', digests.dockerList, false],
+  ['docker-single', digests.dockerSingle, false],
+  ['oci-single', digests.ociSingle, false],
+]) {
+  test(`publishes the ${convertedUsed ? 'converted copy' : 'original'} for ${mode}`, () => {
+    const { status, log, read, stderr } = push({ MODE: mode });
+    assert.equal(status, 0, stderr);
+    const output = read('output');
+    const home = output.split('\n')[0].slice(5);
+    const source = convertedUsed ? `oci-archive:${home}/converted.tar` : 'oci-archive:/image.tar';
+    assert.equal(output, `home=${home}\nimage=ghcr.io/owner/repo/app\ndigest=${digest}\n`);
+    const expected = ['inspect --raw oci-archive:/image.tar'];
+    if (mode.startsWith('docker')) {
+      expected.push(
+        `copy --all oci-archive:/image.tar oci-archive:${home}/converted.tar`,
+        `inspect --raw oci-archive:${home}/converted.tar`,
+      );
+    }
+    expected.push(
+      `copy --all --preserve-digests --authfile ${home}/.docker/config.json ${source} docker://ghcr.io/owner/repo/app@${digest}`,
+    );
+    assert.deepEqual(log, expected);
   });
 }
 

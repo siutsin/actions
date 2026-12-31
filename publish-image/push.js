@@ -59,10 +59,26 @@ const file = join(home, '.docker', 'config.json');
 writeFileSync(file, JSON.stringify({ auths: { 'ghcr.io': { auth } } }), { mode: 0o600 });
 const archive = `oci-archive:${ARCHIVE}`;
 const raw = execFileSync('skopeo', ['inspect', '--raw', archive]);
-const digest = `sha256:${createHash('sha256').update(raw).digest('hex')}`;
+const children = (text) => {
+  const list = JSON.parse(text).manifests;
+  return list ? list.map((manifest) => manifest.digest) : [`sha256:${createHash('sha256').update(text).digest('hex')}`];
+};
+let source = archive;
+let digest = `sha256:${createHash('sha256').update(raw).digest('hex')}`;
+// A Docker top-level type must become an OCI index for some children (for example zstd layers). Convert locally and
+// use the converted copy only when conversion keeps every child digest, so Docker children stay unchanged.
+if (JSON.parse(raw).mediaType?.startsWith('application/vnd.docker')) {
+  const converted = `oci-archive:${join(home, 'converted.tar')}`;
+  execFileSync('skopeo', ['copy', '--all', archive, converted], { stdio: 'inherit' });
+  const convertedRaw = execFileSync('skopeo', ['inspect', '--raw', converted]);
+  if (children(convertedRaw).join() === children(raw).join()) {
+    source = converted;
+    digest = `sha256:${createHash('sha256').update(convertedRaw).digest('hex')}`;
+  }
+}
 execFileSync(
   'skopeo',
-  ['copy', '--all', '--preserve-digests', '--authfile', file, archive, `docker://${image}@${digest}`],
+  ['copy', '--all', '--preserve-digests', '--authfile', file, source, `docker://${image}@${digest}`],
   { stdio: 'inherit' },
 );
 appendFileSync(GITHUB_OUTPUT, `home=${home}\nimage=${image}\ndigest=${digest}\n`);
