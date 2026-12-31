@@ -2,6 +2,8 @@
 
 Publish the scanned OCI archive from [build-image](../build-image) to GitHub Container Registry (GHCR). The action copies both platforms and their attestations by digest. GitHub signs the digest before the action sets any tags.
 
+The push first rewrites the archive with Skopeo on the runner. Skopeo changes the index when it writes it. For example, it adds a zstd annotation for entries with zstd layers. So the action publishes the rewritten index by digest. If the rewrite changes a child digest, the action publishes the original archive.
+
 Use a hosted Ubuntu runner with Node.js and Skopeo. Give only the publish job write access. Download the archive from the same trusted run. Serialise all publishers for each image because the registry check and tag update are separate operations.
 
 ## Example
