@@ -42,7 +42,7 @@ jobs:
       contents: read
     services:
       registry:
-        image: registry:2
+        image: registry:3@sha256:b16f50434f3fc0f545c4b340b166b0d80f229c027859729bff1407396d006586
         ports:
           - "5000:5000"
     steps:
