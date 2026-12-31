@@ -99,7 +99,7 @@ const codexThread = {
         path: 'src/a.js',
         line: 7,
         createdAt: '2026-01-01T00:05:00.000Z',
-        commit: { oid: headSha },
+        originalCommit: { oid: headSha },
       },
     ],
   },
@@ -112,7 +112,13 @@ test('codex round reports pending, clean and findings', () => {
   const findings = PROVIDERS.codex.round({ comments: [codexComment(headSha, true)], threads: [codexThread] }, ctx);
   assert.equal(findings.state, 'findings');
   assert.deepEqual(findings.findings, [{ path: 'src/a.js', line: 7 }]);
-  assert.equal(PROVIDERS.codex.round({ comments: [codexComment(headSha, true)], threads: [] }, ctx).state, 'clean');
+  assert.equal(PROVIDERS.codex.round({ comments: [codexComment(headSha, true)], threads: [] }, ctx).state, 'pending');
+  const resolvedThread = structuredClone(codexThread);
+  resolvedThread.isResolved = true;
+  assert.equal(
+    PROVIDERS.codex.round({ comments: [codexComment(headSha, true)], threads: [resolvedThread] }, ctx).state,
+    'clean',
+  );
   assert.equal(
     PROVIDERS.codex.round({ comments: [codexComment(headSha, false)], threads: [codexThread] }, ctx).state,
     'pending',
@@ -134,7 +140,7 @@ const claudeThread = {
         path: 'src/b.js',
         line: 2,
         createdAt: '2026-01-01T00:06:00.000Z',
-        commit: { oid: headSha },
+        originalCommit: { oid: headSha },
       },
     ],
   },

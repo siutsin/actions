@@ -1,6 +1,6 @@
 import { isAllowedBotUser, pullRequestSkipReason } from '../lib/review-gate.js';
 import { attributedFindings, summarySeen } from './claude.js';
-import { boundUnresolved, decide, verdictFor } from './codex.js';
+import { boundThreads, decide, verdictFor } from './codex.js';
 
 // The one result shape every provider returns. state is one of clean,
 // findings, pending, timeout, error or skipped. findings are { path, line }.
@@ -44,9 +44,19 @@ const codex = {
   },
   round({ comments, threads }, { botLogin, headSha }) {
     const { verdict, older } = verdictFor(comments, botLogin, headSha);
-    const findings = boundUnresolved(threads, botLogin, headSha);
+    const bound = boundThreads(threads, botLogin, headSha);
+    const findings = bound.filter((thread) => !thread.isResolved).map(({ path, line }) => ({ path, line }));
     const decision = decide(verdict, findings);
-    const state = decision === 'pass' ? 'clean' : decision === 'fail' ? 'findings' : 'pending';
+    // A findings verdict with no thread for this head yet is not resolved
+    // evidence. Keep waiting. It ends as a timeout at the deadline.
+    const unreachable = verdict?.hasUnresolvedFindings && !bound.length;
+    const state = unreachable
+      ? 'pending'
+      : decision === 'pass'
+        ? 'clean'
+        : decision === 'fail'
+          ? 'findings'
+          : 'pending';
     return makeResult('codex', state, findings, older ? 'Only verdicts for older commits exist.' : '');
   },
 };

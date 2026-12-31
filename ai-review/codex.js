@@ -30,18 +30,25 @@ export function verdictFor(comments, botLogin, headSha) {
   return { verdict, older };
 }
 
-// The unresolved threads of the bot that belong to a review of headSha.
-// Each thread is a GraphQL reviewThreads node. Returns { path, line } items.
-export function boundUnresolved(threads, botLogin, headSha) {
-  const findings = [];
+// Every thread of the bot that belongs to a review of headSha, resolved or
+// not. originalCommit stays fixed when GitHub moves commit to a newer head.
+// Each thread is a GraphQL reviewThreads node. Returns { path, line, isResolved }.
+export function boundThreads(threads, botLogin, headSha) {
+  const bound = [];
   for (const thread of threads) {
     const first = thread.comments.nodes[0];
     if (!first?.author || botName(first.author.login) !== botLogin) continue;
-    if (first.commit?.oid !== headSha) continue;
-    if (thread.isResolved) continue;
-    findings.push({ path: first.path, line: first.line });
+    if (first.originalCommit?.oid !== headSha) continue;
+    bound.push({ path: first.path, line: first.line, isResolved: thread.isResolved });
   }
-  return findings;
+  return bound;
+}
+
+// The unresolved threads of the bot that belong to a review of headSha.
+export function boundUnresolved(threads, botLogin, headSha) {
+  return boundThreads(threads, botLogin, headSha)
+    .filter((thread) => !thread.isResolved)
+    .map(({ path, line }) => ({ path, line }));
 }
 
 // 'pass', 'fail', or 'wait' for more rounds. A pass needs no unresolved

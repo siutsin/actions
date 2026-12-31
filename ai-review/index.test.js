@@ -31,6 +31,10 @@ if (joined.includes('/files')) {
   process.stdout.write(JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: page } } } }));
 } else if (joined.includes('/comments')) {
   const page = Number(/[?&]page=(\\d+)/.exec(joined)[1]);
+  if (page === 1 && res.failAllComments) {
+    process.stderr.write('boom\\n');
+    process.exit(3);
+  }
   if (page === 1 && res.failFirstComments && !fs.existsSync(path.join(dir, 'comments-failed'))) {
     fs.writeFileSync(path.join(dir, 'comments-failed'), '1');
     process.stderr.write('boom\\n');
@@ -77,7 +81,7 @@ const codexThread = {
         path: 'src/a.js',
         line: 7,
         createdAt: '2026-01-01T00:05:00.000Z',
-        commit: { oid: 'abc123' },
+        originalCommit: { oid: 'abc123' },
       },
     ],
   },
@@ -92,7 +96,7 @@ const claudeThread = {
         path: 'src/b.js',
         line: 2,
         createdAt: '2026-01-01T00:06:00.000Z',
-        commit: { oid: 'abc123' },
+        originalCommit: { oid: 'abc123' },
       },
     ],
   },
@@ -108,12 +112,16 @@ function run(
     files = 'README.md\n',
     summary = true,
     failFirstComments = false,
+    failAllComments = false,
   } = {},
 ) {
   const dir = mkdtempSync(join(tmpdir(), 'ai-review-'));
   try {
     writeFileSync(join(dir, 'gh'), FAKE_GH, { mode: 0o755 });
-    writeFileSync(join(dir, 'responses.json'), JSON.stringify({ files, comments, threads, failFirstComments }));
+    writeFileSync(
+      join(dir, 'responses.json'),
+      JSON.stringify({ files, comments, threads, failFirstComments, failAllComments }),
+    );
     writeFileSync(join(dir, 'event.json'), JSON.stringify(event));
     writeFileSync(join(dir, 'output'), '');
     const spawnEnv = {
@@ -316,7 +324,8 @@ test('check retries a failed gh call', () => {
 test('check fails a failed gh call at the deadline', () => {
   const got = check({ failFirstComments: true, comments: [[[verdictComment()]]] });
   assert.equal(got.status, 1);
-  assert.match(got.stdout, /did not arrive/);
+  assert.match(got.stdout, /Could not read provider results for abc123 before the deadline/);
+  assert.equal(got.summaryText, '- codex: error\n');
 });
 test('check annotates open threads at the deadline', () => {
   const got = check({ comments: [[[verdictComment()]]], threads: [pageWith([codexThread])] });
@@ -415,4 +424,18 @@ test('combined providers pass when claude is skipped but codex is clean', () => 
   });
   assert.equal(got.status, 0);
   assert.equal(got.summaryText, '- codex: clean\n- claude: skipped\n');
+});
+
+test('check passes findings resolved in the UI', () => {
+  const thread = structuredClone(codexThread);
+  thread.isResolved = true;
+  const got = check({ comments: [[[verdictComment('abc123', true)]]], threads: [pageWith([thread])] });
+  assert.equal(got.status, 0);
+  assert.equal(got.summaryText, '- codex: clean\n');
+});
+test('check fails a permanent read error even when fail_on_timeout is false', () => {
+  const got = check({ failAllComments: true, env: { FAIL_ON_TIMEOUT: 'false' } });
+  assert.equal(got.status, 1);
+  assert.match(got.stdout, /Could not read provider results for abc123 before the deadline/);
+  assert.equal(got.summaryText, '- codex: error\n');
 });

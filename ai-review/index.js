@@ -118,7 +118,7 @@ function check() {
     result.provider === 'codex'
       ? `Codex review did not arrive for ${headSha} within ${waitMinutes} min — check Automatic review is on with trigger On every push for this repo.${result.detail ? ` ${result.detail}` : ''}`
       : `Claude review did not finish for ${headSha} within ${waitMinutes} min — the marked summary never arrived.`;
-  const ghJson = (args) => JSON.parse(execFileSync('gh', args, { encoding: 'utf8' }));
+  const ghJson = (args) => JSON.parse(execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
 
   function fetchComments() {
     const comments = [];
@@ -137,7 +137,7 @@ function check() {
   }
 
   const QUERY =
-    'query($owner:String!,$name:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100,after:$cursor){pageInfo{hasNextPage endCursor}nodes{isResolved comments(first:1){nodes{author{login} body path line createdAt commit{oid}}}}}}}}';
+    'query($owner:String!,$name:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100,after:$cursor){pageInfo{hasNextPage endCursor}nodes{isResolved comments(first:1){nodes{author{login} body path line createdAt originalCommit{oid}}}}}}}}';
 
   function fetchThreads() {
     const [owner, name] = env.GITHUB_REPOSITORY.split('/');
@@ -156,7 +156,7 @@ function check() {
         '-F',
         `number=${pr.number}`,
       ];
-      if (cursor) args.push('-F', `cursor=${cursor}`);
+      if (cursor) args.push('-f', `cursor=${cursor}`);
       const connection = ghJson(args).data.repository.pullRequest.reviewThreads;
       threads.push(...connection.nodes);
       if (!connection.pageInfo.hasNextPage) return threads;
@@ -171,9 +171,11 @@ function check() {
   const deadline = Date.now() + waitMinutes * 60_000;
   for (;;) {
     let data = null;
+    let lastReadOk = true;
     try {
       data = { comments: fetchComments(), threads: fetchThreads() };
     } catch (error) {
+      lastReadOk = false;
       // One failed API call must not end a wait of up to wait_minutes.
       console.log(`::warning::Could not read provider results yet: ${error.message}`);
     }
@@ -186,7 +188,14 @@ function check() {
     if (Date.now() >= deadline) {
       for (const [index, result] of results.entries()) {
         if (result.state === 'pending')
-          results[index] = makeResult(result.provider, 'timeout', result.findings, timeoutDetail(result));
+          results[index] = lastReadOk
+            ? makeResult(result.provider, 'timeout', result.findings, timeoutDetail(result))
+            : makeResult(
+                result.provider,
+                'error',
+                result.findings,
+                `Could not read provider results for ${headSha} before the deadline.`,
+              );
       }
       return finish();
     }

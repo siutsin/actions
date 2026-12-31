@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { boundUnresolved, decide, parseState, verdictFor } from './codex.js';
+import { boundThreads, boundUnresolved, decide, parseState, verdictFor } from './codex.js';
 
 const botLogin = 'chatgpt-codex-connector';
 const head = 'abc123';
@@ -91,7 +91,7 @@ const thread = (fields = {}) => ({
         author: { login: 'chatgpt-codex-connector' },
         path: 'src/a.js',
         line: 7,
-        commit: { oid: head },
+        originalCommit: { oid: head },
       },
     ],
   },
@@ -111,12 +111,12 @@ test('drops resolved threads', () => {
 });
 test('drops threads of other reviews', () => {
   const t = thread();
-  t.comments.nodes[0].commit.oid = 'old999';
+  t.comments.nodes[0].originalCommit.oid = 'old999';
   assert.deepEqual(boundUnresolved([t], botLogin, head), []);
 });
 test('drops threads without a review', () => {
   const t = thread();
-  t.comments.nodes[0].commit = null;
+  t.comments.nodes[0].originalCommit = null;
   assert.deepEqual(boundUnresolved([t], botLogin, head), []);
 });
 test('drops threads of other authors', () => {
@@ -129,6 +129,15 @@ test('drops threads without an author or a comment', () => {
   noAuthor.comments.nodes[0].author = null;
   const noComment = thread({ comments: { nodes: [] } });
   assert.deepEqual(boundUnresolved([noAuthor, noComment], botLogin, head), []);
+});
+
+test('boundThreads also returns resolved threads', () => {
+  const resolved = thread({ isResolved: true });
+  assert.deepEqual(boundThreads([thread(), resolved], botLogin, head), [
+    { path: 'src/a.js', line: 7, isResolved: false },
+    { path: 'src/a.js', line: 7, isResolved: true },
+  ]);
+  assert.deepEqual(boundUnresolved([resolved], botLogin, head), []);
 });
 
 test('decides pass, fail and wait', () => {

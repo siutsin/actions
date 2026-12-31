@@ -14,7 +14,7 @@ const thread = (fields = {}, first = {}) => ({
         path: 'src/a.js',
         line: 7,
         createdAt: '2026-01-01T00:05:00.000Z',
-        commit: { oid: head },
+        originalCommit: { oid: head },
         ...first,
       },
     ],
@@ -50,8 +50,8 @@ test('the summary marker is not an inline marker', () => {
   assert.deepEqual(attributedFindings([t], head, windowStart), []);
 });
 test('drops threads of other commits and without a commit', () => {
-  assert.deepEqual(attributedFindings([thread({}, { commit: { oid: 'old999' } })], head, windowStart), []);
-  assert.deepEqual(attributedFindings([thread({}, { commit: null })], head, windowStart), []);
+  assert.deepEqual(attributedFindings([thread({}, { originalCommit: { oid: 'old999' } })], head, windowStart), []);
+  assert.deepEqual(attributedFindings([thread({}, { originalCommit: null })], head, windowStart), []);
 });
 test('drops threads from before the run window', () => {
   const t = thread({}, { createdAt: '2025-12-31T23:59:59.000Z' });

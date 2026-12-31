@@ -15,7 +15,7 @@ export function attributedFindings(threads, headSha, windowStart) {
     if (!first?.author || thread.isResolved) continue;
     if (botName(first.author.login) !== 'github-actions') continue;
     if (!first.body.includes(INLINE_MARKER)) continue;
-    if (first.commit?.oid !== headSha) continue;
+    if (first.originalCommit?.oid !== headSha) continue;
     if (first.createdAt < windowStart) continue;
     findings.push({ path: first.path, line: first.line });
   }
