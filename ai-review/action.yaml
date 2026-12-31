@@ -39,7 +39,7 @@ inputs:
     description: Files that Claude does not review. Only for provider claude.
     default: lock files, generated files
   skip_if_changed:
-    description: Skip a PR that changes one of these files. A comma-separated list of names, for any folder, or paths.
+    description: Skip a PR that changes one of these files. A comma-separated list of names, for any folder, or paths. Only for provider claude.
     default: ""
   inline_comments:
     description: Set to false to put all issues in the summary instead of inline comments. Only for provider claude.

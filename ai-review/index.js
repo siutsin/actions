@@ -42,20 +42,27 @@ const allowedBots = parseBots(env.ALLOWED_BOTS);
 const pr = event.pull_request;
 const { sender } = event;
 let reason = null;
-if (sender.type === 'Bot' && !isAllowedBotUser(sender, allowedBots)) {
-  reason = `the bot ${sender.login} started this run`;
-} else {
-  reason = pullRequestSkipReason({
-    pr,
-    repository: env.GITHUB_REPOSITORY,
-    // For example me/repo/.github/workflows/ai-review.yaml@refs/pull/1/merge
-    workflowPath: env.GITHUB_WORKFLOW_REF.replace(`${env.GITHUB_REPOSITORY}/`, '').split('@')[0],
-    allowedRoles: parseRoles(env.ALLOWED_ROLES),
-    allowedBots,
-    reviewDrafts: env.REVIEW_DRAFTS === 'true',
-    skipIfChanged: parseList(env.SKIP_IF_CHANGED),
-    changedFiles: () => changedFiles(pr.url),
-  });
+if (provider === 'claude') {
+  // The full gate protects the Claude token and its cost.
+  reason =
+    sender.type === 'Bot' && !isAllowedBotUser(sender, allowedBots)
+      ? `the bot ${sender.login} started this run`
+      : pullRequestSkipReason({
+          pr,
+          repository: env.GITHUB_REPOSITORY,
+          // For example me/repo/.github/workflows/ai-review.yaml@refs/pull/1/merge
+          workflowPath: env.GITHUB_WORKFLOW_REF.replace(`${env.GITHUB_REPOSITORY}/`, '').split('@')[0],
+          allowedRoles: parseRoles(env.ALLOWED_ROLES),
+          allowedBots,
+          reviewDrafts: env.REVIEW_DRAFTS === 'true',
+          skipIfChanged: parseList(env.SKIP_IF_CHANGED),
+          changedFiles: () => changedFiles(pr.url),
+        });
+} else if (pr.head.repo?.full_name !== env.GITHUB_REPOSITORY) {
+  // Codex mode skips only forks and drafts. Every other PR must get a verdict.
+  reason = 'the PR comes from a fork';
+} else if (pr.draft && env.REVIEW_DRAFTS !== 'true') {
+  reason = 'the PR is a draft';
 }
 if (reason) {
   console.log(`::notice title=AI review skipped::AI review did not run, because ${reason}.`);
@@ -136,29 +143,44 @@ const sleep = (seconds) => {
   if (seconds > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, seconds * 1000);
 };
 
+const failWithThreads = (threads) => {
+  for (const thread of threads) {
+    console.log(
+      thread.line === null
+        ? `::error file=${thread.path}::Unresolved Codex finding`
+        : `::error file=${thread.path},line=${thread.line}::Unresolved Codex finding`,
+    );
+  }
+  console.log(`::error::Codex review found unresolved issues for ${headSha}.`);
+  summary(`Codex review found unresolved issues for ${headSha}.\n`);
+  finish('provider=codex\nshould-run=false\nresult=failed\n', 1);
+};
+
 const deadline = Date.now() + waitMinutes * 60_000;
 for (;;) {
-  const { verdict, older } = verdictFor(fetchComments(), botLogin, headSha);
-  const threads = boundUnresolved(fetchThreads(), botLogin, headSha);
+  let verdict = null;
+  let older = 0;
+  let threads = [];
+  try {
+    ({ verdict, older } = verdictFor(fetchComments(), botLogin, headSha));
+    threads = boundUnresolved(fetchThreads(), botLogin, headSha);
+  } catch (error) {
+    // One failed API call must not end a wait of up to wait_minutes.
+    verdict = null;
+    older = 0;
+    threads = [];
+    console.log(`::warning::Could not read the Codex review yet: ${error.message}`);
+  }
   const decision = decide(verdict, threads);
   if (decision === 'pass') {
     console.log(`Codex review passed for ${headSha}.`);
     summary(`Codex review passed for ${headSha}.\n`);
     finish('provider=codex\nshould-run=false\nresult=passed\n', 0);
   }
-  if (decision === 'fail') {
-    for (const thread of threads) {
-      console.log(
-        thread.line === null
-          ? `::error file=${thread.path}::Unresolved Codex finding`
-          : `::error file=${thread.path},line=${thread.line}::Unresolved Codex finding`,
-      );
-    }
-    console.log(`::error::Codex review found unresolved issues for ${headSha}.`);
-    summary(`Codex review found unresolved issues for ${headSha}.\n`);
-    finish('provider=codex\nshould-run=false\nresult=failed\n', 1);
-  }
+  if (decision === 'fail') failWithThreads(threads);
   if (Date.now() >= deadline) {
+    // Open threads at the deadline are a fail, not a missing verdict.
+    if (threads.length) failWithThreads(threads);
     const olderNote = older ? ' Only verdicts for older commits exist.' : '';
     const message = `Codex review did not arrive for ${headSha} within ${waitMinutes} min — check Automatic review is on with trigger On every push for this repo.${olderNote}`;
     summary(`${message}\n`);

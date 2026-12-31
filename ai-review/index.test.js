@@ -31,6 +31,11 @@ if (joined.includes('/files')) {
   process.stdout.write(JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: page } } } }));
 } else if (joined.includes('/comments')) {
   const page = Number(/[?&]page=(\\d+)/.exec(joined)[1]);
+  if (page === 1 && res.failFirstComments && !fs.existsSync(path.join(dir, 'comments-failed'))) {
+    fs.writeFileSync(path.join(dir, 'comments-failed'), '1');
+    process.stderr.write('boom\\n');
+    process.exit(3);
+  }
   const round = page === 1 ? bump('comments-round') : Number(fs.readFileSync(path.join(dir, 'comments-round'), 'utf8'));
   const pages = res.comments[Math.min(round - 1, res.comments.length - 1)];
   process.stdout.write(JSON.stringify(pages[page - 1] || []));
@@ -80,11 +85,12 @@ function run({
   threads = [cleanPage],
   files = 'README.md\n',
   summary = true,
+  failFirstComments = false,
 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'ai-review-'));
   try {
     writeFileSync(join(dir, 'gh'), FAKE_GH, { mode: 0o755 });
-    writeFileSync(join(dir, 'responses.json'), JSON.stringify({ files, comments, threads }));
+    writeFileSync(join(dir, 'responses.json'), JSON.stringify({ files, comments, threads, failFirstComments }));
     writeFileSync(join(dir, 'event.json'), JSON.stringify(event));
     writeFileSync(join(dir, 'output'), '');
     const spawnEnv = {
@@ -162,11 +168,40 @@ test('fork PRs skip', () => {
   assert.match(got.stdout, /because the PR comes from a fork/);
 });
 
-test('a bot that is not allowed skips', () => {
+test('claude skips a bot that is not allowed', () => {
   const event = { ...prEvent(), sender: { type: 'Bot', login: 'renovate[bot]' } };
-  const got = run({ event });
+  const got = run({ env: { AI_REVIEW_PROVIDER: 'claude' }, event });
   assert.equal(got.status, 0);
   assert.match(got.stdout, /because the bot renovate\[bot\] started this run/);
+});
+
+test('claude lets an allowed bot push run', () => {
+  const event = { ...prEvent(), sender: { type: 'Bot', login: 'renovate[bot]' } };
+  const got = run({
+    env: { AI_REVIEW_PROVIDER: 'claude', ALLOWED_BOTS: 'renovate', CLAUDE_CODE_OAUTH_TOKEN: 'tok' },
+    event,
+  });
+  assert.equal(got.status, 0);
+  assert.match(got.output, /should-run=true/);
+});
+
+test('codex does not skip a PR by a collaborator', () => {
+  const got = run({ event: prEvent({ author_association: 'COLLABORATOR' }), comments: [[[verdictComment()]]] });
+  assert.equal(got.status, 0);
+  assert.match(got.stdout, /passed/);
+});
+
+test('codex does not skip a bot push', () => {
+  const event = { ...prEvent(), sender: { type: 'Bot', login: 'renovate[bot]' } };
+  const got = run({ event, comments: [[[verdictComment()]]] });
+  assert.equal(got.status, 0);
+  assert.match(got.stdout, /passed/);
+});
+
+test('codex does not skip for skip_if_changed', () => {
+  const got = run({ env: { SKIP_IF_CHANGED: 'README.md' }, comments: [[[verdictComment()]]] });
+  assert.equal(got.status, 0);
+  assert.match(got.stdout, /passed/);
 });
 
 test('claude without a token fails', () => {
@@ -298,7 +333,46 @@ test('a verdict that arrives in a later round passes', () => {
 });
 
 test('index fails if the file list fails', () => {
-  const got = run({ env: { SKIP_IF_CHANGED: 'AGENTS.md' }, files: 'FAIL' });
+  const got = run({
+    env: { AI_REVIEW_PROVIDER: 'claude', SKIP_IF_CHANGED: 'AGENTS.md' },
+    files: 'FAIL',
+  });
   assert.equal(got.status, 1);
   assert.equal(got.output, '');
+});
+
+test('open threads at the deadline fail with annotations', () => {
+  const got = run({ comments: [[[verdictComment()]]], threads: [pageWith([threadNode()])] });
+  assert.equal(got.status, 1);
+  assert.match(got.stdout, /::error file=src\/a\.js,line=7::Unresolved Codex finding/);
+  assert.match(got.stdout, /Codex review found unresolved issues for abc123/);
+  assert.doesNotMatch(got.stdout, /did not arrive/);
+});
+
+test('open threads at the deadline fail even when fail_on_timeout is false', () => {
+  const got = run({
+    env: { FAIL_ON_TIMEOUT: 'false' },
+    comments: [[[verdictComment()]]],
+    threads: [pageWith([threadNode()])],
+  });
+  assert.equal(got.status, 1);
+  assert.match(got.stdout, /found unresolved issues/);
+});
+
+test('a failed gh call is retried', () => {
+  const got = run({
+    failFirstComments: true,
+    comments: [[[verdictComment()]]],
+    env: { WAIT_MINUTES: '1', AI_REVIEW_POLL_SECONDS: '0' },
+  });
+  assert.equal(got.status, 0);
+  assert.match(got.stdout, /Could not read the Codex review yet/);
+  assert.match(got.stdout, /passed/);
+});
+
+test('a failed gh call at the deadline fails with the timeout', () => {
+  const got = run({ failFirstComments: true, comments: [[[verdictComment()]]] });
+  assert.equal(got.status, 1);
+  assert.match(got.stdout, /Could not read the Codex review yet/);
+  assert.match(got.stdout, /did not arrive/);
 });
