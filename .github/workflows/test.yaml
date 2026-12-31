@@ -31,3 +31,42 @@ jobs:
         with:
           context: build-image/fixture
           verify_binary: bin/busybox
+
+  # Real BuildKit archive with zstd layers, pushed by the publish-image code
+  # path to a real local registry. This takes a few minutes per runner
+  # because it pulls the multi-platform base image.
+  publish-proof:
+    if: github.event_name == 'pull_request'
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-26.04]
+    services:
+      registry:
+        image: registry:2
+        ports:
+          - "5000:5000"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup mise
+        uses: $/setup-mise
+
+      - name: Build zstd archive
+        id: build
+        uses: $/build-image
+        with:
+          context: build-image/fixture-zstd
+          fail_severity: none
+
+      - name: Push archive to local registry
+        shell: bash
+        env:
+          ARCHIVE: ${{ steps.build.outputs.archive }}
+        run: node .github/workflows/proof-publish.js
