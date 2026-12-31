@@ -27,7 +27,7 @@ jobs:
       group: ai-review-${{ github.event.pull_request.number }}
       cancel-in-progress: true
     steps:
-      - uses: siutsin/actions/ai-review@<commit sha> # ai-review/v1.0.0
+      - uses: siutsin/actions/ai-review@<commit sha> # ai-review/v1.2.0
 ```
 
 Do not add a `paths` filter or a `types` filter that misses `opened`, `synchronize`, `reopened` or `ready_for_review`. Without `ready_for_review`, the green check of a draft stays valid when the PR is marked ready. A workflow that does not start blocks the PR, because the required check `ai-review` never reports. Add `ai-review` to the required checks in branch protection.
@@ -77,7 +77,7 @@ Claude runs only on explicit opt-in. It runs only when `providers` includes `cla
       pull-requests: write
       id-token: write
     steps:
-      - uses: siutsin/actions/ai-review@<commit sha> # ai-review/v1.0.0
+      - uses: siutsin/actions/ai-review@<commit sha> # ai-review/v1.2.0
         with:
           providers: claude
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -107,7 +107,7 @@ OpenCode runs only on explicit opt-in. It runs only when `providers` includes `o
       contents: read
       pull-requests: write
     steps:
-      - uses: siutsin/actions/ai-review@<commit sha> # ai-review/v1.0.0
+      - uses: siutsin/actions/ai-review@<commit sha> # ai-review/v1.2.0
         with:
           providers: opencode
           opencode_api_key: ${{ secrets.OPENCODE_API_KEY }}
@@ -122,7 +122,7 @@ The exact limits of the OpenCode findings signal, as implemented:
 - The runner posts with the job token, so OpenCode comments come from `github-actions[bot]`. The runner starts every inline comment with `[ai-review-opencode]` and its summary with `[ai-review-opencode-summary]`.
 - A thread counts as an OpenCode finding only when its first comment is by that bot, carries the inline marker, belongs to the head commit, and is still unresolved. The run window does not apply to threads.
 - The marked summary, from the same bot inside the run window, ends the OpenCode wait. Without it, OpenCode stays pending until the deadline and ends as a timeout. If the OpenCode step itself fails, OpenCode ends as an error at once instead of waiting for a summary that cannot arrive.
-- A finding with an invalid `path` or `line`, or a finding whose inline post the API rejects, appears in the summary text instead of a thread. Summary text alone does not fail the check. Unmarked inline comments do not count. Resolved threads do not count. Threads from an earlier run for the same head still count until somebody resolves them, so a re-run cannot go green with findings open.
+- A finding with an invalid `path` or `line`, or a finding whose inline post the API rejects, is listed in the summary text and fails the OpenCode step so the check fails closed. Unmarked inline comments do not count. Resolved threads do not count. Threads from an earlier run for the same head still count until somebody resolves them, so a re-run cannot go green with findings open.
 
 ## Inputs
 

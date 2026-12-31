@@ -159,23 +159,31 @@ const ndjson = (texts) =>
     ...texts.map((text) => JSON.stringify({ type: 'text', part: { text } })),
   ].join('\n');
 
-test('eventTexts joins part text and skips other lines', () => {
-  assert.equal(eventTexts(ndjson(['one', 'two'])), 'one\ntwo');
-  assert.equal(eventTexts(JSON.stringify({ text: 'plain text field' })), 'plain text field');
-  assert.equal(eventTexts(''), '');
+test('eventTexts returns part text list and skips other lines', () => {
+  assert.deepEqual(eventTexts(ndjson(['one', 'two'])), ['one', 'two']);
+  assert.deepEqual(eventTexts(JSON.stringify({ text: 'plain text field' })), ['plain text field']);
+  assert.deepEqual(eventTexts(''), []);
 });
-test('parseReview reads fenced JSON from events', () => {
-  assert.deepEqual(parseReview(ndjson([`Here:\n\`\`\`json\n${JSON.stringify(payload)}\n\`\`\``])), payload);
+test('parseReview reads fenced JSON from events and ignores earlier narration with braces', () => {
+  assert.deepEqual(
+    parseReview(ndjson(['Checking { env.FOO } now.', `Here:\n\`\`\`json\n${JSON.stringify(payload)}\n\`\`\``])),
+    payload,
+  );
 });
 test('parseReview falls back to raw output without event text', () => {
   assert.deepEqual(parseReview(JSON.stringify(payload)), payload);
 });
-test('parseReview defaults a missing summary and findings', () => {
-  assert.deepEqual(parseReview(ndjson(['{}'])), { summary: '', findings: [] });
-  assert.deepEqual(parseReview(ndjson(['{"summary": 3, "findings": "x"}'])), { summary: '', findings: [] });
+test('parseReview defaults a missing summary when findings is an array', () => {
+  assert.deepEqual(parseReview(ndjson(['{"findings": []}'])), { summary: '', findings: [] });
+  assert.deepEqual(parseReview(ndjson(['{"summary": 3, "findings": []}'])), { summary: '', findings: [] });
 });
-test('parseReview throws when no JSON object is present', () => {
-  assert.throws(() => parseReview('plain prose only'), /did not contain a JSON object/);
+test('parseReview throws when no valid review JSON with findings array is present', () => {
+  assert.throws(() => parseReview('plain prose only'), /valid review JSON object with a findings array/);
+  assert.throws(() => parseReview(ndjson(['{}'])), /valid review JSON object with a findings array/);
+  assert.throws(
+    () => parseReview(ndjson(['{"summary": "ok", "findings": "none"}'])),
+    /valid review JSON object with a findings array/,
+  );
 });
 
 test('splitFindings keeps only path with a positive integer line', () => {
@@ -372,12 +380,18 @@ test(
   'runReview posts inline findings and a summary',
   inTemp((temp) => {
     const { calls, exec } = fakeExec({ output: ndjson([JSON.stringify(payload)]) });
-    runReview({ env: reviewEnv(temp), platform: 'linux', arch: 'x64', exec, target: fakeTarget });
+    runReview({
+      env: reviewEnv(temp, { GH_TOKEN: 'gh-secret', GITHUB_TOKEN: 'github-secret' }),
+      platform: 'linux',
+      arch: 'x64',
+      exec,
+      target: fakeTarget,
+    });
 
     const run = calls.find((call) => call.args[0] === 'run');
     assert.ok(run.file.startsWith(join(temp, 'opencode-')));
     assert.ok(run.file.endsWith('/opencode'));
-    assert.deepEqual(run.args.slice(0, 7), [
+    assert.deepEqual(run.args, [
       'run',
       '--standalone',
       '--archived',
@@ -386,9 +400,12 @@ test(
       '--model',
       'opencode-go/kimi-k3.1-pro',
     ]);
-    assert.match(run.args[7], /Diff:\ndiff text/);
-    assert.match(run.args[7], /Extra instructions for this repository: None/);
+    assert.match(run.options.input, /Diff:\ndiff text/);
+    assert.match(run.options.input, /Extra instructions for this repository: None/);
     assert.equal(run.options.env.OPENCODE_API_KEY, 'test-key');
+    assert.equal(run.options.env.OPENCODE_DISABLE_PROJECT_CONFIG, '1');
+    assert.equal(run.options.env.GH_TOKEN, undefined);
+    assert.equal(run.options.env.GITHUB_TOKEN, undefined);
     assert.deepEqual(JSON.parse(run.options.env.OPENCODE_CONFIG_CONTENT), JSON.parse(OPENCODE_CONFIG_CONTENT));
 
     const reviews = apiCall(calls, '/pulls/7/reviews');
@@ -418,7 +435,7 @@ test(
     });
     const run = calls.find((call) => call.args[0] === 'run');
     assert.equal(run.args[6], 'opencode-go/glm-5.4');
-    assert.match(run.args[7], /Extra instructions for this repository: Be strict/);
+    assert.match(run.options.input, /Extra instructions for this repository: Be strict/);
     assert.equal(apiCall(calls, '/pulls/'), undefined);
     assert.deepEqual(JSON.parse(apiCall(calls, '/issues/7/comments').options.input), {
       body: '[ai-review-opencode-summary] All good',
@@ -427,7 +444,7 @@ test(
 );
 
 test(
-  'runReview lists invalid findings in the summary instead of posting them',
+  'runReview lists invalid findings in the summary and throws so the check fails closed',
   inTemp((temp) => {
     const messy = {
       summary: 'Messy',
@@ -437,7 +454,10 @@ test(
       ],
     };
     const { calls, exec } = fakeExec({ output: ndjson([JSON.stringify(messy)]) });
-    runReview({ env: reviewEnv(temp), platform: 'linux', arch: 'x64', exec, target: fakeTarget });
+    assert.throws(
+      () => runReview({ env: reviewEnv(temp), platform: 'linux', arch: 'x64', exec, target: fakeTarget }),
+      /could not be posted as inline review threads/,
+    );
     assert.equal(apiCall(calls, '/pulls/'), undefined);
     const { body } = JSON.parse(apiCall(calls, '/issues/7/comments').options.input);
     assert.match(body, /^\[ai-review-opencode-summary\] Messy/);
@@ -448,10 +468,13 @@ test(
 );
 
 test(
-  'runReview falls back to the summary when the reviews API fails',
+  'runReview falls back to the summary and throws when the reviews API fails',
   inTemp((temp) => {
     const { calls, exec } = fakeExec({ output: ndjson([JSON.stringify(payload)]), failReviews: true });
-    runReview({ env: reviewEnv(temp), platform: 'linux', arch: 'x64', exec, target: fakeTarget });
+    assert.throws(
+      () => runReview({ env: reviewEnv(temp), platform: 'linux', arch: 'x64', exec, target: fakeTarget }),
+      /could not be posted as inline review threads/,
+    );
     const { body } = JSON.parse(apiCall(calls, '/issues/7/comments').options.input);
     assert.match(body, /Inline comments could not be posted\. The findings are:\n- src\/a\.js:7 Bug/);
   }),

@@ -133,17 +133,31 @@ export function eventTexts(output) {
     const text = event.part?.text ?? event.text;
     if (typeof text === 'string') texts.push(text);
   }
-  return texts.join('\n');
+  return texts;
 }
 
-// The { summary, findings } review in opencode output. Falls back to the raw
-// output when no event carried text. JSON.parse errors throw to the caller.
+// The { summary, findings } review in opencode output. Checks text events from
+// last to first so earlier narration (which may contain braces) does not break
+// parsing, and falls back to raw output when no event carried text. Throws
+// unless a JSON object with a findings array is found.
 export function parseReview(output) {
-  const parsed = JSON.parse(extractJson(eventTexts(output) || output));
-  return {
-    summary: typeof parsed.summary === 'string' ? parsed.summary : '',
-    findings: Array.isArray(parsed.findings) ? parsed.findings : [],
-  };
+  const texts = eventTexts(output);
+  const candidates = texts.length ? [...texts].reverse() : [output];
+  for (const candidate of candidates) {
+    let parsed;
+    try {
+      parsed = JSON.parse(extractJson(candidate));
+    } catch {
+      continue;
+    }
+    if (Array.isArray(parsed.findings)) {
+      return {
+        summary: typeof parsed.summary === 'string' ? parsed.summary : '',
+        findings: parsed.findings,
+      };
+    }
+  }
+  throw new Error('opencode output did not contain a valid review JSON object with a findings array');
 }
 
 // Findings the reviews API can post inline: a path and a positive integer
@@ -193,13 +207,14 @@ export function summaryBody(review, valid, invalid, inlinePosted) {
 
 // One full review. exec(file, args, options?) runs a command and returns its
 // stdout as text. Throws on a missing key, a bad download, a failed diff or
-// run, or unparsable output. A failed inline post falls back to the summary.
+// run, unparsable output, or findings that could not be posted inline.
 export function runReview({ env, platform, arch, exec, target }) {
   if (!env.OPENCODE_API_KEY) throw new Error('OPENCODE_API_KEY is required to run the opencode provider');
   const bin = installOpencode({ env, platform, arch, exec, target });
   const diff = exec('gh', ['pr', 'diff', env.PR_NUMBER]);
-  // shortcut: prompt as argv; a diff over ARG_MAX fails this step visibly.
-  // Move the prompt to stdin or a file if that ever hits.
+  // Strip GitHub tokens and disable project config so untrusted PR files
+  // (.opencode/, opencode.json) cannot load plugins/MCPs or read tokens.
+  const { GH_TOKEN: _ghToken, GITHUB_TOKEN: _githubToken, ...childEnv } = env;
   const output = exec(
     bin,
     [
@@ -210,9 +225,11 @@ export function runReview({ env, platform, arch, exec, target }) {
       'json',
       '--model',
       env.OPENCODE_MODEL || 'opencode-go/kimi-k3.1-pro',
-      buildPrompt(diff, env.INSTRUCTIONS),
     ],
-    { env: { ...env, OPENCODE_CONFIG_CONTENT } },
+    {
+      env: { ...childEnv, OPENCODE_CONFIG_CONTENT, OPENCODE_DISABLE_PROJECT_CONFIG: '1' },
+      input: buildPrompt(diff, env.INSTRUCTIONS),
+    },
   );
   const review = parseReview(output);
   const { valid, invalid } = splitFindings(review.findings);
@@ -242,4 +259,7 @@ export function runReview({ env, platform, arch, exec, target }) {
     { input: JSON.stringify({ body: summaryBody(review, valid, invalid, inlinePosted) }) },
   );
   console.log(`OpenCode review finished: ${valid.length} valid finding(s), ${invalid.length} invalid finding(s).`);
+  if (invalid.length || (valid.length && !inlinePosted)) {
+    throw new Error('OpenCode found issues that could not be posted as inline review threads.');
+  }
 }
