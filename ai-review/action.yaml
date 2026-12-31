@@ -47,10 +47,8 @@ runs:
         ALLOWED_BOTS: ${{ inputs.allowed_bots }}
         ALLOWED_ROLES: ${{ inputs.allowed_roles }}
         CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.claude_code_oauth_token }}
-        FAIL_ON_TIMEOUT: ${{ inputs.fail_on_timeout }}
         GH_TOKEN: ${{ github.token }}
         REVIEW_DRAFTS: ${{ inputs.review_drafts }}
-        WAIT_MINUTES: ${{ inputs.wait_minutes }}
       run: node "$GITHUB_ACTION_PATH/index.js"
 
     - name: Checkout

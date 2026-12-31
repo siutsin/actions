@@ -4,7 +4,8 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { reporting, skipReason } from './skip-reason.js';
+import { reporting } from '../lib/review-gate.js';
+import { skipReason } from './skip-reason.js';
 
 const workflowPath = '.github/workflows/claude.yaml';
 const user = { type: 'User', login: 'me' };

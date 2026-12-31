@@ -1,7 +1,5 @@
 import { isAllowedBotUser, pullRequestSkipReason } from '../lib/review-gate.js';
 
-export { reporting } from '../lib/review-gate.js';
-
 // Returns why Claude must not run, or null if it must run.
 // changedFiles is a function, because only a PR needs that request.
 export function skipReason({

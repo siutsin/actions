@@ -84,8 +84,8 @@ const claude = {
       ? `the bot ${sender.login} started this run`
       : pullRequestSkipReason(prContext);
   },
-  // Pending until the marked summary arrives. Then the marked inline threads
-  // for this head inside the run window are the findings.
+  // Pending until the marked summary arrives inside the run window. The marked
+  // unresolved threads for this head, from any run, are the findings.
   round({ comments, threads }, { headSha, windowStart }) {
     const findings = attributedFindings(threads, headSha);
     if (!summarySeen(comments, windowStart)) return makeResult('claude', 'pending', findings);

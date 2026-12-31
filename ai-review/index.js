@@ -37,7 +37,7 @@ function gate() {
   const finish = (claudeShouldRun) =>
     appendFileSync(
       env.GITHUB_OUTPUT,
-      `enabled-providers=${enabled.join(',')}\nclaude-should-run=${claudeShouldRun}\nwindow-start=${new Date().toISOString()}\nreporting=${reporting('always', 'true')}\nallowed-bots=${allowedBots}\n`,
+      `claude-should-run=${claudeShouldRun}\nwindow-start=${new Date().toISOString()}\nreporting=${reporting('always', 'true')}\nallowed-bots=${allowedBots}\n`,
     );
   if (!enabled.length) {
     console.log('::notice title=AI review disabled::AI review did not run, because providers is none.');

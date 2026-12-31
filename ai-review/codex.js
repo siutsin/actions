@@ -44,13 +44,6 @@ export function boundThreads(threads, botLogin, headSha) {
   return bound;
 }
 
-// The unresolved threads of the bot that belong to a review of headSha.
-export function boundUnresolved(threads, botLogin, headSha) {
-  return boundThreads(threads, botLogin, headSha)
-    .filter((thread) => !thread.isResolved)
-    .map(({ path, line }) => ({ path, line }));
-}
-
 // 'pass', 'fail', or 'wait' for more rounds. A pass needs no unresolved
 // threads, so a findings verdict passes once the author resolves them.
 export function decide(verdict, threads) {

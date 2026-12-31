@@ -1,6 +1,6 @@
 import { appendFileSync, readFileSync } from 'node:fs';
-import { changedFiles, parseBots, parseList, parseRoles } from '../lib/review-gate.js';
-import { reporting, skipReason } from './skip-reason.js';
+import { changedFiles, parseBots, parseList, parseRoles, reporting } from '../lib/review-gate.js';
+import { skipReason } from './skip-reason.js';
 
 const { env } = process;
 const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));

@@ -171,7 +171,7 @@ const check = (options) => run('check', options);
 test('gate with providers none disables all', () => {
   const got = gate({ env: { AI_REVIEW_PROVIDERS: 'none' } });
   assert.equal(got.status, 0);
-  assert.match(got.output, /^enabled-providers=\nclaude-should-run=false\n/);
+  assert.match(got.output, /^claude-should-run=false\n/);
   assert.match(got.stdout, /because providers is none/);
 });
 test('gate rejects an unknown provider', () => {
@@ -182,7 +182,7 @@ test('gate rejects an unknown provider', () => {
 test('gate defaults to codex and skips drafts', () => {
   const got = gate({ env: { AI_REVIEW_PROVIDERS: null }, event: prEvent({ draft: true }) });
   assert.equal(got.status, 0);
-  assert.match(got.output, /enabled-providers=codex\nclaude-should-run=false/);
+  assert.match(got.output, /^claude-should-run=false/);
   assert.match(got.stdout, /codex did not run, because the PR is a draft/);
 });
 test('gate skips other events', () => {
