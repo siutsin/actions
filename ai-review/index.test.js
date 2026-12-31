@@ -69,6 +69,26 @@ const claudeSummary = {
   body: '[ai-review-claude-summary]\nDone',
   created_at: '2026-01-01T00:07:00.000Z',
 };
+const opencodeSummary = {
+  user: { type: 'Bot', login: 'github-actions[bot]' },
+  body: '[ai-review-opencode-summary]\nDone',
+  created_at: '2026-01-01T00:07:00.000Z',
+};
+const opencodeThread = {
+  isResolved: false,
+  comments: {
+    nodes: [
+      {
+        author: { __typename: 'Bot', login: 'github-actions[bot]' },
+        body: '[ai-review-opencode] Bug',
+        path: 'src/c.js',
+        line: 9,
+        createdAt: '2026-01-01T00:06:00.000Z',
+        originalCommit: { oid: 'abc123' },
+      },
+    ],
+  },
+};
 const cleanPage = { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] };
 const pageWith = (nodes) => ({ pageInfo: { hasNextPage: false, endCursor: null }, nodes });
 const codexThread = {
@@ -133,6 +153,8 @@ function run(
       FAIL_ON_TIMEOUT: 'true',
       WAIT_MINUTES: '0',
       CLAUDE_CODE_OAUTH_TOKEN: '',
+      OPENCODE_API_KEY: '',
+      OPENCODE_STEP_OUTCOME: '',
       WINDOW_START: '2026-01-01T00:00:00.000Z',
       GITHUB_EVENT_NAME: 'pull_request',
       GITHUB_EVENT_PATH: join(dir, 'event.json'),
@@ -191,7 +213,10 @@ test('gate skips other events', () => {
 test('gate lets claude run with a token', () => {
   const got = gate({ env: { AI_REVIEW_PROVIDERS: 'claude', CLAUDE_CODE_OAUTH_TOKEN: 'tok' } });
   assert.equal(got.status, 0);
-  assert.match(got.output, /claude-should-run=true\nwindow-start=\d{4}-\d{2}-\d{2}T.*\nreporting=Post /);
+  assert.match(
+    got.output,
+    /claude-should-run=true\nopencode-should-run=false\nwindow-start=\d{4}-\d{2}-\d{2}T.*\nreporting=Post /,
+  );
 });
 test('gate does not fail when the claude token is missing', () => {
   const got = gate({ env: { AI_REVIEW_PROVIDERS: 'claude' } });
@@ -249,6 +274,35 @@ test('gate lets an allowed bot push run claude', () => {
     event,
   });
   assert.match(got.output, /claude-should-run=true/);
+});
+test('gate lets opencode run with a key', () => {
+  const got = gate({ env: { AI_REVIEW_PROVIDERS: 'opencode', OPENCODE_API_KEY: 'tok' } });
+  assert.equal(got.status, 0);
+  assert.match(got.output, /claude-should-run=false\nopencode-should-run=true\n/);
+});
+test('gate does not fail when the opencode key is missing', () => {
+  const got = gate({ env: { AI_REVIEW_PROVIDERS: 'opencode' } });
+  assert.equal(got.status, 0);
+  assert.match(got.stdout, /::error::opencode_api_key is required when provider is opencode\./);
+  assert.match(got.output, /opencode-should-run=false/);
+});
+test('gate skips opencode for a draft', () => {
+  const got = gate({
+    env: { AI_REVIEW_PROVIDERS: 'opencode', OPENCODE_API_KEY: 'tok' },
+    event: prEvent({ draft: true }),
+  });
+  assert.match(got.output, /opencode-should-run=false/);
+  assert.match(got.stdout, /opencode did not run, because the PR is a draft/);
+});
+test('gate applies the author gate to opencode only', () => {
+  const got = gate({
+    env: { AI_REVIEW_PROVIDERS: 'codex,opencode', OPENCODE_API_KEY: 'tok' },
+    event: prEvent({ author_association: 'COLLABORATOR' }),
+  });
+  assert.equal(got.status, 0);
+  assert.match(got.stdout, /opencode did not run, because the PR author is not allowed/);
+  assert.doesNotMatch(got.stdout, /codex did not run/);
+  assert.match(got.output, /opencode-should-run=false/);
 });
 
 test('check passes a clean codex verdict', () => {
@@ -341,9 +395,14 @@ test('check passes drafts and forks without polling', () => {
 test('check passes bot-authored PRs without polling', () => {
   // The fake gh returns no verdict. Any poll would end in a timeout failure,
   // so a pass proves that no provider polled for a verdict.
-  for (const providers of ['codex', 'claude', 'codex,claude']) {
+  for (const providers of ['codex', 'claude', 'opencode', 'codex,claude']) {
     const got = check({
-      env: { AI_REVIEW_PROVIDERS: providers, CLAUDE_CODE_OAUTH_TOKEN: 'tok', ALLOWED_BOTS: 'renovate' },
+      env: {
+        AI_REVIEW_PROVIDERS: providers,
+        CLAUDE_CODE_OAUTH_TOKEN: 'tok',
+        OPENCODE_API_KEY: 'tok',
+        ALLOWED_BOTS: 'renovate',
+      },
       event: botPrEvent(),
     });
     assert.equal(got.status, 0, providers);
@@ -472,4 +531,45 @@ test('check rejects a negative wait_minutes', () => {
   const got = check({ env: { WAIT_MINUTES: '-1' }, comments: [[[verdictComment()]]] });
   assert.equal(got.status, 1);
   assert.match(got.stdout, /wait_minutes must be a non-negative number/);
+});
+test('check fails opencode without a key', () => {
+  const got = check({ env: { AI_REVIEW_PROVIDERS: 'opencode' } });
+  assert.equal(got.status, 1);
+  assert.match(got.stdout, /::error::opencode_api_key is required when provider is opencode/);
+});
+test('check passes a clean opencode summary', () => {
+  const got = check({
+    env: { AI_REVIEW_PROVIDERS: 'opencode', OPENCODE_API_KEY: 'tok' },
+    comments: [[[opencodeSummary]]],
+  });
+  assert.equal(got.status, 0);
+});
+test('check fails attributed opencode findings', () => {
+  const got = check({
+    env: { AI_REVIEW_PROVIDERS: 'opencode', OPENCODE_API_KEY: 'tok' },
+    comments: [[[opencodeSummary]]],
+    threads: [pageWith([opencodeThread])],
+  });
+  assert.equal(got.status, 1);
+  assert.match(got.stdout, /::error file=src\/c\.js,line=9::Unresolved opencode finding/);
+});
+test('check fails when the opencode summary never arrives', () => {
+  const got = check({ env: { AI_REVIEW_PROVIDERS: 'opencode', OPENCODE_API_KEY: 'tok' } });
+  assert.equal(got.status, 1);
+  assert.match(got.stdout, /::error::OpenCode review did not finish for abc123 within 0 min/);
+});
+test('check fails when the opencode step failed', () => {
+  const got = check({
+    env: { AI_REVIEW_PROVIDERS: 'opencode', OPENCODE_API_KEY: 'tok', OPENCODE_STEP_OUTCOME: 'failure' },
+    comments: [[[opencodeSummary]]],
+  });
+  assert.equal(got.status, 1);
+  assert.match(got.stdout, /::error::OpenCode step failed before its marked summary arrived\./);
+});
+test('combined codex and opencode pass when both are clean', () => {
+  const got = check({
+    env: { AI_REVIEW_PROVIDERS: 'codex,opencode', OPENCODE_API_KEY: 'tok' },
+    comments: [[[verdictComment(), opencodeSummary]]],
+  });
+  assert.equal(got.status, 0);
 });

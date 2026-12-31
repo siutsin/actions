@@ -10,7 +10,10 @@ test('providers default to codex', () => {
 test('providers parse a set', () => {
   assert.deepEqual(parseProviders('codex'), ['codex']);
   assert.deepEqual(parseProviders('claude'), ['claude']);
+  assert.deepEqual(parseProviders('opencode'), ['opencode']);
   assert.deepEqual(parseProviders('codex, claude'), ['codex', 'claude']);
+  assert.deepEqual(parseProviders('codex,opencode'), ['codex', 'opencode']);
+  assert.deepEqual(parseProviders('claude, opencode'), ['claude', 'opencode']);
   assert.deepEqual(parseProviders('claude\ncodex'), ['claude', 'codex']);
   assert.deepEqual(parseProviders('codex,codex'), ['codex']);
 });
@@ -23,6 +26,7 @@ test('providers rejects unknown names', () => {
 });
 test('providers rejects none combined with others', () => {
   assert.throws(() => parseProviders('none,codex'), /cannot combine none/);
+  assert.throws(() => parseProviders('none,opencode'), /cannot combine none with codex, claude or opencode/);
 });
 
 const r = (state) => makeResult('codex', state);
@@ -117,6 +121,23 @@ test('claude uses the full gate', () => {
   assert.match(PROVIDERS.claude.skipReason(gateCtx({ pr: pr({ author_association: 'NONE' }) })), /not allowed/);
 });
 
+test('opencode uses the full gate, like claude', () => {
+  const bot = { type: 'Bot', login: 'renovate[bot]' };
+  const botAuthor = pr({ user: { type: 'Bot', login: 'renovate[bot]' } });
+  assert.equal(PROVIDERS.opencode.skipReason(gateCtx()), null);
+  assert.equal(PROVIDERS.opencode.skipReason(gateCtx({ pr: botAuthor, sender: user })), 'the PR author is a bot');
+  assert.match(PROVIDERS.opencode.skipReason(gateCtx({ sender: bot })), /the bot renovate\[bot\]/);
+  assert.equal(PROVIDERS.opencode.skipReason(gateCtx({ sender: bot, allowedBots: ['renovate'] })), null);
+  assert.match(PROVIDERS.opencode.skipReason(gateCtx({ pr: pr({ draft: true }) })), /draft/);
+  assert.equal(PROVIDERS.opencode.skipReason(gateCtx({ pr: pr({ draft: true }), reviewDrafts: true })), null);
+  assert.match(PROVIDERS.opencode.skipReason(gateCtx({ pr: pr({ author_association: 'NONE' }) })), /not allowed/);
+  assert.match(PROVIDERS.opencode.skipReason(gateCtx({ pr: pr({ head: { repo: null } }) })), /fork/);
+  assert.match(
+    PROVIDERS.opencode.skipReason(gateCtx({ changedFiles: () => ['.github/workflows/ai-review.yaml'] })),
+    /changes \.github\/workflows\/ai-review\.yaml/,
+  );
+});
+
 const headSha = 'abc123';
 const codexComment = (sha, unresolved) => ({
   user: { type: 'Bot', login: 'chatgpt-codex-connector[bot]' },
@@ -197,7 +218,39 @@ test('claude round waits for the summary, then reports findings', () => {
   assert.equal(findings.state, 'findings');
   assert.deepEqual(findings.findings, [{ path: 'src/b.js', line: 2 }]);
 });
-test('only claude requires a token', () => {
+
+const opencodeThread = {
+  isResolved: false,
+  comments: {
+    nodes: [
+      {
+        author: { __typename: 'Bot', login: 'github-actions[bot]' },
+        body: '[ai-review-opencode] Bug',
+        path: 'src/c.js',
+        line: 9,
+        createdAt: '2026-01-01T00:06:00.000Z',
+        originalCommit: { oid: headSha },
+      },
+    ],
+  },
+};
+const opencodeSummary = {
+  user: { type: 'Bot', login: 'github-actions[bot]' },
+  body: '[ai-review-opencode-summary]\nDone',
+  createdAt: '2026-01-01T00:07:00.000Z',
+};
+
+test('opencode round waits for the summary, then reports findings', () => {
+  const ctx = { headSha, windowStart };
+  assert.equal(PROVIDERS.opencode.round({ comments: [], threads: [opencodeThread] }, ctx).state, 'pending');
+  assert.equal(PROVIDERS.opencode.round({ comments: [opencodeSummary], threads: [] }, ctx).state, 'clean');
+  const findings = PROVIDERS.opencode.round({ comments: [opencodeSummary], threads: [opencodeThread] }, ctx);
+  assert.equal(findings.state, 'findings');
+  assert.equal(findings.provider, 'opencode');
+  assert.deepEqual(findings.findings, [{ path: 'src/c.js', line: 9 }]);
+});
+test('codex needs no token; claude and opencode do', () => {
   assert.equal(PROVIDERS.claude.requiresToken, true);
+  assert.equal(PROVIDERS.opencode.requiresToken, true);
   assert.equal(PROVIDERS.codex.requiresToken, false);
 });
