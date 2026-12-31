@@ -102,7 +102,7 @@ The exact limits of the Claude findings signal, as implemented:
 | `fail_on_timeout`         | `true`                    | Set to `false` to pass with a warning when a provider has not finished within `wait_minutes`                           |
 | `review_drafts`           | `false`                   | Whether to review draft PRs                                                                                            |
 | `allowed_roles`           | `OWNER`                   | Whose PRs Claude accepts: a comma-separated list of `OWNER`, `MEMBER` and `COLLABORATOR`                               |
-| `allowed_bots`            | None                      | Comma-separated list of bots that Claude accepts, such as `renovate`                                                   |
+| `allowed_bots`            | None                      | Comma-separated bots Claude accepts as the sender on a human PR, such as `renovate`. Bot-authored PRs skip review      |
 | `model`                   | `claude-sonnet-5-6`       | Claude model. Only when `claude` is enabled                                                                            |
 | `effort`                  | `high`                    | Effort level. Empty uses the default of the model. Only when `claude` is enabled                                       |
 | `max_turns`               | `30`                      | Most turns per run. Empty sets no limit. Only when `claude` is enabled                                                 |
@@ -126,9 +126,10 @@ The check passes and a notice gives the reason if:
 
 - `providers` is `none`.
 - The event is not `pull_request`. The required check name only exists on `pull_request` runs.
+- The PR author is a bot. Detection uses `pull_request.user.type`, and the check is `user.type === 'Bot'`. The login string does not matter. Every enabled provider skips the PR and the check passes. `allowed_bots` does not re-enable review for a bot-authored PR.
 - The PR comes from a fork, or is a draft and `review_drafts` is not `true`.
 
-Codex skips nothing else. Every other PR must get a verdict, or the check fails at the timeout. A skipped provider does not fail a combined check.
+Codex skips only bot authors, forks and drafts. Every other PR must get a verdict, or the check fails at the timeout. A skipped provider does not fail a combined check.
 
 Claude also skips if:
 

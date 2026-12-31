@@ -43,8 +43,9 @@ const CODEX_BOT_LOGIN = 'chatgpt-codex-connector';
 
 const codex = {
   requiresToken: false,
-  // Codex mode skips only forks and drafts. Every other PR must get a verdict.
+  // Codex mode skips only bot authors, forks and drafts. Every other PR must get a verdict.
   skipReason({ pr, repository, reviewDrafts }) {
+    if (pr.user.type === 'Bot') return 'the PR author is a bot';
     if (pr.head.repo?.full_name !== repository) return 'the PR comes from a fork';
     if (pr.draft && !reviewDrafts) return 'the PR is a draft';
     return null;
@@ -78,10 +79,11 @@ const codex = {
 const claude = {
   requiresToken: true,
   // The full gate protects the Claude token and its cost.
-  skipReason({ sender, allowedBots, ...prContext }) {
+  skipReason({ sender, allowedBots, pr, ...prContext }) {
+    if (pr.user.type === 'Bot') return 'the PR author is a bot';
     return sender.type === 'Bot' && !isAllowedBotUser(sender, allowedBots)
       ? `the bot ${sender.login} started this run`
-      : pullRequestSkipReason(prContext);
+      : pullRequestSkipReason({ pr, ...prContext });
   },
   // Pending until the marked summary arrives inside the run window. The marked
   // unresolved threads for this head, from any run, are the findings.
