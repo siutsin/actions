@@ -83,7 +83,7 @@ Claude runs only on explicit opt-in. It runs only when `providers` includes `cla
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 ```
 
-Claude mode uses the defaults of `claude-review` for the summary, inline comments and skipped files. There are no inputs for them.
+Claude mode uses the defaults of `claude-review` for the summary, inline comments and skipped files. There are no inputs for them. Raise the job `timeout-minutes` when `claude` is enabled, for example to 35. The wait for the providers starts after the Claude step, so Claude time comes on top of `wait_minutes`. The 20 minutes in the usage example fits Codex mode only.
 
 The exact limits of the Claude findings signal, as implemented:
 
