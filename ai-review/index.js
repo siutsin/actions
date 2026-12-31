@@ -5,7 +5,6 @@ import {
   changedFiles,
   isAllowedBotUser,
   parseBots,
-  parseList,
   parseRoles,
   pullRequestSkipReason,
   reporting,
@@ -55,7 +54,7 @@ if (provider === 'claude') {
           allowedRoles: parseRoles(env.ALLOWED_ROLES),
           allowedBots,
           reviewDrafts: env.REVIEW_DRAFTS === 'true',
-          skipIfChanged: parseList(env.SKIP_IF_CHANGED),
+          skipIfChanged: [],
           changedFiles: () => changedFiles(pr.url),
         });
 } else if (pr.head.repo?.full_name !== env.GITHUB_REPOSITORY) {
@@ -75,7 +74,7 @@ if (provider === 'claude') {
     finish('provider=claude\nshould-run=false\n', 1);
   }
   finish(
-    `provider=claude\nshould-run=true\nallowed-bots=${allowedBots}\nreporting=${reporting(env.SUMMARY, env.INLINE_COMMENTS)}\n`,
+    `provider=claude\nshould-run=true\nallowed-bots=${allowedBots}\nreporting=${reporting('always', 'true')}\n`,
     0,
   );
 }
@@ -112,7 +111,7 @@ function fetchComments() {
 }
 
 const QUERY =
-  'query($owner:String!,$name:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100,after:$cursor){pageInfo{hasNextPage endCursor}nodes{isResolved path line comments(first:1){nodes{author{login} path line commit{oid}}}}}}}}';
+  'query($owner:String!,$name:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100,after:$cursor){pageInfo{hasNextPage endCursor}nodes{isResolved comments(first:1){nodes{author{login} path line commit{oid}}}}}}}}';
 
 function fetchThreads() {
   const [owner, name] = env.GITHUB_REPOSITORY.split('/');
@@ -153,7 +152,7 @@ const failWithThreads = (threads) => {
   }
   console.log(`::error::Codex review found unresolved issues for ${headSha}.`);
   summary(`Codex review found unresolved issues for ${headSha}.\n`);
-  finish('provider=codex\nshould-run=false\nresult=failed\n', 1);
+  finish('provider=codex\nshould-run=false\n', 1);
 };
 
 const deadline = Date.now() + waitMinutes * 60_000;
@@ -175,7 +174,7 @@ for (;;) {
   if (decision === 'pass') {
     console.log(`Codex review passed for ${headSha}.`);
     summary(`Codex review passed for ${headSha}.\n`);
-    finish('provider=codex\nshould-run=false\nresult=passed\n', 0);
+    finish('provider=codex\nshould-run=false\n', 0);
   }
   if (decision === 'fail') failWithThreads(threads);
   if (Date.now() >= deadline) {
@@ -186,10 +185,10 @@ for (;;) {
     summary(`${message}\n`);
     if (failOnTimeout) {
       console.log(`::error::${message}`);
-      finish('provider=codex\nshould-run=false\nresult=failed\n', 1);
+      finish('provider=codex\nshould-run=false\n', 1);
     }
     console.log(`::warning::${message}`);
-    finish('provider=codex\nshould-run=false\nresult=passed\n', 0);
+    finish('provider=codex\nshould-run=false\n', 0);
   }
   console.log(`Codex review for ${headSha} has not arrived yet.`);
   sleep(pollSeconds);

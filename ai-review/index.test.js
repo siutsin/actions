@@ -63,8 +63,6 @@ const cleanPage = { pageInfo: { hasNextPage: false, endCursor: null }, nodes: []
 const pageWith = (nodes) => ({ pageInfo: { hasNextPage: false, endCursor: null }, nodes });
 const threadNode = (fields = {}) => ({
   isResolved: false,
-  path: 'thread.js',
-  line: 3,
   comments: {
     nodes: [
       {
@@ -99,13 +97,10 @@ function run({
       AI_REVIEW_PROVIDER: 'codex',
       ALLOWED_BOTS: '',
       ALLOWED_ROLES: 'OWNER',
-      SKIP_IF_CHANGED: '',
       REVIEW_DRAFTS: 'false',
       FAIL_ON_TIMEOUT: 'true',
       WAIT_MINUTES: '0',
       CODEX_BOT_LOGIN: 'chatgpt-codex-connector',
-      SUMMARY: 'always',
-      INLINE_COMMENTS: 'true',
       CLAUDE_CODE_OAUTH_TOKEN: '',
       GITHUB_EVENT_NAME: 'pull_request',
       GITHUB_EVENT_PATH: join(dir, 'event.json'),
@@ -198,12 +193,6 @@ test('codex does not skip a bot push', () => {
   assert.match(got.stdout, /passed/);
 });
 
-test('codex does not skip for skip_if_changed', () => {
-  const got = run({ env: { SKIP_IF_CHANGED: 'README.md' }, comments: [[[verdictComment()]]] });
-  assert.equal(got.status, 0);
-  assert.match(got.stdout, /passed/);
-});
-
 test('claude without a token fails', () => {
   const got = run({ env: { AI_REVIEW_PROVIDER: 'claude' } });
   assert.equal(got.status, 1);
@@ -226,7 +215,7 @@ test('claude skips a draft before the token check', () => {
 test('a clean Codex verdict passes', () => {
   const got = run({ comments: [[[verdictComment()]]] });
   assert.equal(got.status, 0);
-  assert.equal(got.output, 'provider=codex\nshould-run=false\nresult=passed\n');
+  assert.equal(got.output, 'provider=codex\nshould-run=false\n');
   assert.match(got.stdout, /Codex review passed for abc123/);
   assert.match(got.summaryText, /Codex review passed for abc123/);
 });
@@ -240,13 +229,13 @@ test('the bot login ignores case and the [bot] suffix', () => {
 test('findings with an unresolved thread fail fast', () => {
   const got = run({ comments: [[[verdictComment('abc123', true)]]], threads: [pageWith([threadNode()])] });
   assert.equal(got.status, 1);
-  assert.equal(got.output, 'provider=codex\nshould-run=false\nresult=failed\n');
+  assert.equal(got.output, 'provider=codex\nshould-run=false\n');
   assert.match(got.stdout, /::error file=src\/a\.js,line=7::Unresolved Codex finding/);
   assert.match(got.stdout, /Codex review found unresolved issues for abc123/);
 });
 
 test('a finding without a line fails without a line', () => {
-  const node = threadNode({ line: null });
+  const node = threadNode();
   node.comments.nodes[0].line = null;
   const got = run({ comments: [[[verdictComment('abc123', true)]]], threads: [pageWith([node])] });
   assert.equal(got.status, 1);
@@ -286,7 +275,7 @@ test('only older verdicts fail at the timeout and say so', () => {
 test('fail_on_timeout false passes at the timeout with a warning', () => {
   const got = run({ env: { FAIL_ON_TIMEOUT: 'false' }, summary: false });
   assert.equal(got.status, 0);
-  assert.equal(got.output, 'provider=codex\nshould-run=false\nresult=passed\n');
+  assert.equal(got.output, 'provider=codex\nshould-run=false\n');
   assert.match(got.stdout, /::warning::Codex review did not arrive/);
   assert.equal(got.summaryText, null);
 });
@@ -334,7 +323,7 @@ test('a verdict that arrives in a later round passes', () => {
 
 test('index fails if the file list fails', () => {
   const got = run({
-    env: { AI_REVIEW_PROVIDER: 'claude', SKIP_IF_CHANGED: 'AGENTS.md' },
+    env: { AI_REVIEW_PROVIDER: 'claude' },
     files: 'FAIL',
   });
   assert.equal(got.status, 1);

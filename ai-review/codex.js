@@ -22,9 +22,10 @@ export function verdictFor(comments, botLogin, headSha) {
     if (botName(comment.user.login) !== botLogin) continue;
     const state = parseState(comment.body);
     if (!state) continue;
-    const sha = state.code_review?.commit_sha ?? state.commit_sha;
-    if (sha === headSha) verdict = { hasUnresolvedFindings: state.has_unresolved_findings === true };
-    else if (sha) older++;
+    const sha = state.code_review?.commit_sha;
+    if (sha === headSha && typeof state.has_unresolved_findings === 'boolean')
+      verdict = { hasUnresolvedFindings: state.has_unresolved_findings };
+    else if (sha && sha !== headSha) older++;
   }
   return { verdict, older };
 }
@@ -38,7 +39,7 @@ export function boundUnresolved(threads, botLogin, headSha) {
     if (!first?.author || botName(first.author.login) !== botLogin) continue;
     if (first.commit?.oid !== headSha) continue;
     if (thread.isResolved) continue;
-    findings.push({ path: first.path ?? thread.path, line: first.line ?? thread.line });
+    findings.push({ path: first.path, line: first.line });
   }
   return findings;
 }

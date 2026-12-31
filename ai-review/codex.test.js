@@ -45,9 +45,9 @@ test('the last verdict for the head wins', () => {
   );
   assert.deepEqual(got.verdict, { hasUnresolvedFindings: true });
 });
-test('a flat commit_sha also counts', () => {
-  const got = verdictFor([comment(state({ commit_sha: head, has_unresolved_findings: false }))], botLogin, head);
-  assert.deepEqual(got.verdict, { hasUnresolvedFindings: false });
+test('a verdict for the head without the findings flag does not count', () => {
+  const got = verdictFor([comment(state({ code_review: { commit_sha: head } }))], botLogin, head);
+  assert.deepEqual(got, { verdict: null, older: 0 });
 });
 test('verdicts for older commits do not count', () => {
   const got = verdictFor(
@@ -85,8 +85,6 @@ test('the bot login ignores case and the [bot] suffix', () => {
 
 const thread = (fields = {}) => ({
   isResolved: false,
-  path: 'thread.js',
-  line: 3,
   comments: {
     nodes: [
       {
@@ -131,12 +129,6 @@ test('drops threads without an author or a comment', () => {
   noAuthor.comments.nodes[0].author = null;
   const noComment = thread({ comments: { nodes: [] } });
   assert.deepEqual(boundUnresolved([noAuthor, noComment], botLogin, head), []);
-});
-test('falls back to the thread path and line', () => {
-  const t = thread();
-  t.comments.nodes[0].path = null;
-  t.comments.nodes[0].line = null;
-  assert.deepEqual(boundUnresolved([t], botLogin, head), [{ path: 'thread.js', line: 3 }]);
 });
 
 test('decides pass, fail and wait', () => {

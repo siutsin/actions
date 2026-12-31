@@ -80,10 +80,6 @@ With `provider: none` the check passes with a notice. Use it to keep the require
 | `model`                   | `claude-sonnet-5-6`           | Claude model. Only for `provider: claude`                                                                                         |
 | `effort`                  | `high`                        | Effort level. Empty uses the default of the model. Only for `provider: claude`                                                    |
 | `max_turns`               | `30`                          | Most turns per run. Empty sets no limit. Only for `provider: claude`                                                              |
-| `skip_files`              | `lock files, generated files` | Files that Claude does not review. Only for `provider: claude`                                                                    |
-| `skip_if_changed`         | None                          | Skip a PR that changes one of these files: a comma-separated list of names, for any folder, or paths. Only for `provider: claude` |
-| `inline_comments`         | `true`                        | Whether Claude posts each issue as an inline comment. Only for `provider: claude`                                                 |
-| `summary`                 | `always`                      | When Claude posts a summary: `always`, `issues` or `never`. Only for `provider: claude`                                           |
 | `instructions`            | None                          | Extra review instructions for Claude. Only for `provider: claude`                                                                 |
 
 The poll interval is 30 seconds. Set the job env var `AI_REVIEW_POLL_SECONDS` to change it.
@@ -112,6 +108,6 @@ Claude mode also skips if:
 
 - A bot that is not in `allowed_bots` started the run, for example with a push.
 - The PR author does not have an allowed role and is not an allowed bot.
-- The PR changes the workflow that calls this action, or a file in `skip_if_changed`. A renamed file counts with both names.
+- The PR changes the workflow that calls this action.
 
-In Claude mode, a missing `claude_code_oauth_token` fails the check instead of skipping.
+In Claude mode, a missing `claude_code_oauth_token` fails the check instead of skipping. Claude mode uses the defaults of `claude-review` for the summary, inline comments and skipped files. There are no inputs for them.
