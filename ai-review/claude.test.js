@@ -23,45 +23,39 @@ const thread = (fields = {}, first = {}) => ({
 });
 
 test('keeps a marked finding for the head inside the window', () => {
-  assert.deepEqual(attributedFindings([thread()], head, windowStart), [{ path: 'src/a.js', line: 7 }]);
+  assert.deepEqual(attributedFindings([thread()], head), [{ path: 'src/a.js', line: 7 }]);
 });
 test('keeps a finding by claude[bot]', () => {
-  assert.equal(attributedFindings([thread({}, { author: { login: 'claude' } })], head, windowStart).length, 1);
+  assert.equal(attributedFindings([thread({}, { author: { login: 'claude' } })], head).length, 1);
 });
 test('the [bot] suffix and case do not matter', () => {
-  assert.equal(
-    attributedFindings([thread({}, { author: { login: 'GitHub-Actions[bot]' } })], head, windowStart).length,
-    1,
-  );
+  assert.equal(attributedFindings([thread({}, { author: { login: 'GitHub-Actions[bot]' } })], head).length, 1);
 });
 test('drops resolved threads', () => {
-  assert.deepEqual(attributedFindings([thread({ isResolved: true })], head, windowStart), []);
+  assert.deepEqual(attributedFindings([thread({ isResolved: true })], head), []);
 });
 test('drops threads without an author or a comment', () => {
   const noAuthor = thread({}, { author: null });
   const noComment = { isResolved: false, comments: { nodes: [] } };
-  assert.deepEqual(attributedFindings([noAuthor, noComment], head, windowStart), []);
+  assert.deepEqual(attributedFindings([noAuthor, noComment], head), []);
 });
 test('drops threads of other authors', () => {
-  assert.deepEqual(attributedFindings([thread({}, { author: { login: 'renovate' } })], head, windowStart), []);
+  assert.deepEqual(attributedFindings([thread({}, { author: { login: 'renovate' } })], head), []);
 });
 test('drops unmarked threads', () => {
-  assert.deepEqual(attributedFindings([thread({}, { body: 'Bug here' })], head, windowStart), []);
+  assert.deepEqual(attributedFindings([thread({}, { body: 'Bug here' })], head), []);
 });
 test('the summary marker is not an inline marker', () => {
   const t = thread({}, { body: '[ai-review-claude-summary] Bug here' });
-  assert.deepEqual(attributedFindings([t], head, windowStart), []);
+  assert.deepEqual(attributedFindings([t], head), []);
 });
 test('drops threads of other commits and without a commit', () => {
-  assert.deepEqual(attributedFindings([thread({}, { originalCommit: { oid: 'old999' } })], head, windowStart), []);
-  assert.deepEqual(attributedFindings([thread({}, { originalCommit: null })], head, windowStart), []);
+  assert.deepEqual(attributedFindings([thread({}, { originalCommit: { oid: 'old999' } })], head), []);
+  assert.deepEqual(attributedFindings([thread({}, { originalCommit: null })], head), []);
 });
-test('drops threads from before the run window', () => {
+test('keeps threads from before the run window', () => {
   const t = thread({}, { createdAt: '2025-12-31T23:59:59.000Z' });
-  assert.deepEqual(attributedFindings([t], head, windowStart), []);
-});
-test('keeps a thread exactly at the window start', () => {
-  assert.equal(attributedFindings([thread({}, { createdAt: windowStart })], head, windowStart).length, 1);
+  assert.equal(attributedFindings([t], head).length, 1);
 });
 
 const comment = (fields = {}) => ({

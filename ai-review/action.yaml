@@ -8,9 +8,6 @@ inputs:
   claude_code_oauth_token:
     description: Claude Code OAuth token. Required only when claude is enabled.
     default: ""
-  codex_bot_login:
-    description: The Connector bot author to match. The suffix [bot] and the case do not matter. Override if the Connector login differs on an installation.
-    default: chatgpt-codex-connector
   wait_minutes:
     description: Minutes to wait for every enabled provider to finish.
     default: "15"
@@ -50,7 +47,6 @@ runs:
         ALLOWED_BOTS: ${{ inputs.allowed_bots }}
         ALLOWED_ROLES: ${{ inputs.allowed_roles }}
         CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.claude_code_oauth_token }}
-        CODEX_BOT_LOGIN: ${{ inputs.codex_bot_login }}
         FAIL_ON_TIMEOUT: ${{ inputs.fail_on_timeout }}
         GH_TOKEN: ${{ github.token }}
         REVIEW_DRAFTS: ${{ inputs.review_drafts }}
@@ -71,6 +67,9 @@ runs:
       with:
         claude_code_oauth_token: ${{ inputs.claude_code_oauth_token }}
         allowed_bots: ${{ steps.gate.outputs.allowed-bots }}
+        # Progress tracking on a PR rejects SHA-256 commit ids. Use it for
+        # PRs again once anthropics/claude-code-action#2145 is fixed.
+        track_progress: false
         # Reviews of large changes used 11 to 15 turns (siutsin/images#412). Give margin.
         claude_args: >-
           --model ${{ inputs.model }}
@@ -112,7 +111,6 @@ runs:
         ALLOWED_BOTS: ${{ inputs.allowed_bots }}
         ALLOWED_ROLES: ${{ inputs.allowed_roles }}
         CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.claude_code_oauth_token }}
-        CODEX_BOT_LOGIN: ${{ inputs.codex_bot_login }}
         FAIL_ON_TIMEOUT: ${{ inputs.fail_on_timeout }}
         GH_TOKEN: ${{ github.token }}
         REVIEW_DRAFTS: ${{ inputs.review_drafts }}

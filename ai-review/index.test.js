@@ -133,7 +133,6 @@ function run(
       REVIEW_DRAFTS: 'false',
       FAIL_ON_TIMEOUT: 'true',
       WAIT_MINUTES: '0',
-      CODEX_BOT_LOGIN: 'chatgpt-codex-connector',
       CLAUDE_CODE_OAUTH_TOKEN: '',
       WINDOW_START: '2026-01-01T00:00:00.000Z',
       GITHUB_EVENT_NAME: 'pull_request',
@@ -328,10 +327,19 @@ test('check fails a failed gh call at the deadline', () => {
   assert.match(got.stdout, /Could not read provider results for abc123 before the deadline/);
   assert.equal(got.summaryText, '- codex: error\n');
 });
+test('check passes on other events', () => {
+  const got = check({ env: { GITHUB_EVENT_NAME: 'push' }, event: { sender: user } });
+  assert.equal(got.status, 0);
+  assert.equal(got.stdout, '');
+});
 test('check annotates open threads at the deadline', () => {
   const got = check({ comments: [[[verdictComment()]]], threads: [pageWith([codexThread])] });
   assert.equal(got.status, 1);
   assert.match(got.stdout, /::error file=src\/a\.js,line=7::Unresolved codex finding/);
+  assert.match(
+    got.stdout,
+    /::error::Codex review for abc123 is clean but its threads are still unresolved after 0 min\./,
+  );
   assert.equal(got.summaryText, '- codex: timeout (1 unresolved)\n');
 });
 test('check passes drafts and forks without polling', () => {
@@ -449,4 +457,14 @@ test('check fails when the claude step failed', () => {
   assert.equal(got.status, 1);
   assert.match(got.stdout, /::error::Claude step failed before its marked summary arrived\./);
   assert.equal(got.summaryText, '- claude: error\n');
+});
+
+test('check reports findings without threads at the deadline', () => {
+  const got = check({ comments: [[[verdictComment('abc123', true)]]] });
+  assert.equal(got.status, 1);
+  assert.match(
+    got.stdout,
+    /::error::Codex review reported findings for abc123 but no thread for this head arrived within 0 min\./,
+  );
+  assert.equal(got.summaryText, '- codex: timeout\n');
 });

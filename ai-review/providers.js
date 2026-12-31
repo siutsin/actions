@@ -36,6 +36,11 @@ export function aggregate(results, failOnTimeout) {
   return { passed: failed.length === 0, failed };
 }
 
+// The Connector login is a known constant. REST shows it with a [bot]
+// suffix, GraphQL without. Both normalise here. No caller knob: a wrong
+// guess fails closed at the timeout, never silently passes.
+const CODEX_BOT_LOGIN = 'chatgpt-codex-connector';
+
 const codex = {
   requiresToken: false,
   // Codex mode skips only forks and drafts. Every other PR must get a verdict.
@@ -44,9 +49,9 @@ const codex = {
     if (pr.draft && !reviewDrafts) return 'the PR is a draft';
     return null;
   },
-  round({ comments, threads }, { botLogin, headSha }) {
-    const { verdict, older } = verdictFor(comments, botLogin, headSha);
-    const bound = boundThreads(threads, botLogin, headSha);
+  round({ comments, threads }, { headSha }) {
+    const { verdict, older } = verdictFor(comments, CODEX_BOT_LOGIN, headSha);
+    const bound = boundThreads(threads, CODEX_BOT_LOGIN, headSha);
     const findings = bound.filter((thread) => !thread.isResolved).map(({ path, line }) => ({ path, line }));
     const decision = decide(verdict, findings);
     // A findings verdict with no thread for this head yet is not resolved
@@ -59,7 +64,15 @@ const codex = {
         : decision === 'fail'
           ? 'findings'
           : 'pending';
-    return makeResult('codex', state, findings, older ? 'Only verdicts for older commits exist.' : '');
+    // While pending, detail says why there is no verdict yet. The check
+    // phase builds its timeout message from it.
+    let detail = '';
+    if (state === 'pending') {
+      if (unreachable) detail = 'findings-no-threads';
+      else if (verdict && findings.length) detail = 'open-threads';
+      else if (older) detail = 'older';
+    }
+    return makeResult('codex', state, findings, detail);
   },
 };
 
@@ -74,7 +87,7 @@ const claude = {
   // Pending until the marked summary arrives. Then the marked inline threads
   // for this head inside the run window are the findings.
   round({ comments, threads }, { headSha, windowStart }) {
-    const findings = attributedFindings(threads, headSha, windowStart);
+    const findings = attributedFindings(threads, headSha);
     if (!summarySeen(comments, windowStart)) return makeResult('claude', 'pending', findings);
     return makeResult('claude', findings.length ? 'findings' : 'clean', findings);
   },

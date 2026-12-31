@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
-import { botName, changedFiles, parseBots, parseRoles, reporting } from '../lib/review-gate.js';
+import { changedFiles, parseBots, parseRoles, reporting } from '../lib/review-gate.js';
 import { aggregate, makeResult, PROVIDERS, parseProviders } from './providers.js';
 
 const { env } = process;
@@ -74,6 +74,9 @@ const num = (name, value, fallback) => {
 
 // Phase 2: wait for every enabled provider, then set the check once.
 function check() {
+  // The gate already reported the skip. Without a pull request event there
+  // is no head to poll, and this step must pass, not crash.
+  if (enabled.length && env.GITHUB_EVENT_NAME !== 'pull_request') return;
   const ctx = context();
   const results = enabled.map((name) => {
     const reason = PROVIDERS[name].skipReason(ctx);
@@ -113,14 +116,19 @@ function check() {
   if (results.every((result) => result.state !== 'pending')) return finish();
 
   const waitMinutes = num('wait_minutes', env.WAIT_MINUTES, 15);
-  // Callers can set the poll interval with the AI_REVIEW_POLL_SECONDS job env var.
+  // AI_REVIEW_POLL_SECONDS is an internal test seam, not a caller input. Production polls every 30 seconds.
   const pollSeconds = num('AI_REVIEW_POLL_SECONDS', env.AI_REVIEW_POLL_SECONDS, 30);
   const headSha = pr.head.sha;
-  const roundCtx = { botLogin: botName(env.CODEX_BOT_LOGIN), headSha, windowStart: env.WINDOW_START };
-  const timeoutDetail = (result) =>
-    result.provider === 'codex'
-      ? `Codex review did not arrive for ${headSha} within ${waitMinutes} min — check Automatic review is on with trigger On every push for this repo.${result.detail ? ` ${result.detail}` : ''}`
-      : `Claude review did not finish for ${headSha} within ${waitMinutes} min — the marked summary never arrived.`;
+  const roundCtx = { headSha, windowStart: env.WINDOW_START };
+  const timeoutDetail = (result) => {
+    if (result.provider === 'claude')
+      return `Claude review did not finish for ${headSha} within ${waitMinutes} min — the marked summary never arrived.`;
+    if (result.detail === 'open-threads')
+      return `Codex review for ${headSha} is clean but its threads are still unresolved after ${waitMinutes} min.`;
+    if (result.detail === 'findings-no-threads')
+      return `Codex review reported findings for ${headSha} but no thread for this head arrived within ${waitMinutes} min.`;
+    return `Codex review did not arrive for ${headSha} within ${waitMinutes} min — check Automatic review is on with trigger On every push for this repo.${result.detail === 'older' ? ' Only verdicts for older commits exist.' : ''}`;
+  };
   const ghJson = (args) => JSON.parse(execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
 
   function fetchComments() {

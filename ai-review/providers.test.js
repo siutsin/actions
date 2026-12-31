@@ -108,7 +108,7 @@ const codexThread = {
 };
 
 test('codex round reports pending, clean and findings', () => {
-  const ctx = { botLogin: 'chatgpt-codex-connector', headSha };
+  const ctx = { headSha };
   assert.equal(PROVIDERS.codex.round({ comments: [], threads: [] }, ctx).state, 'pending');
   assert.equal(PROVIDERS.codex.round({ comments: [codexComment(headSha, false)], threads: [] }, ctx).state, 'clean');
   const findings = PROVIDERS.codex.round({ comments: [codexComment(headSha, true)], threads: [codexThread] }, ctx);
@@ -125,10 +125,15 @@ test('codex round reports pending, clean and findings', () => {
     PROVIDERS.codex.round({ comments: [codexComment(headSha, false)], threads: [codexThread] }, ctx).state,
     'pending',
   );
-  assert.match(
-    PROVIDERS.codex.round({ comments: [codexComment('old999', true)], threads: [] }, ctx).detail,
-    /older commits/,
+  assert.equal(
+    PROVIDERS.codex.round({ comments: [codexComment(headSha, false)], threads: [codexThread] }, ctx).detail,
+    'open-threads',
   );
+  assert.equal(
+    PROVIDERS.codex.round({ comments: [codexComment(headSha, true)], threads: [] }, ctx).detail,
+    'findings-no-threads',
+  );
+  assert.equal(PROVIDERS.codex.round({ comments: [codexComment('old999', true)], threads: [] }, ctx).detail, 'older');
 });
 
 const windowStart = '2026-01-01T00:00:00.000Z';

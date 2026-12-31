@@ -11,8 +11,10 @@ export const INLINE_MARKER = '[ai-review-claude]';
 export const SUMMARY_MARKER = '[ai-review-claude-summary]';
 
 // GraphQL review thread nodes whose first comment is a marked Claude finding
-// for headSha, created at or after windowStart (an ISO timestamp).
-export function attributedFindings(threads, headSha, windowStart) {
+// for headSha. The run window does not apply here: a re-run posts a new
+// window, and findings from an earlier attempt on the same head must still
+// count until somebody resolves them. The window gates only the summary.
+export function attributedFindings(threads, headSha) {
   const findings = [];
   for (const thread of threads) {
     const first = thread.comments.nodes[0];
@@ -20,7 +22,6 @@ export function attributedFindings(threads, headSha, windowStart) {
     if (!['claude', 'github-actions'].includes(botName(first.author.login))) continue;
     if (!first.body.includes(INLINE_MARKER)) continue;
     if (first.originalCommit?.oid !== headSha) continue;
-    if (first.createdAt < windowStart) continue;
     findings.push({ path: first.path, line: first.line });
   }
   return findings;
