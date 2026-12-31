@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -13,6 +13,7 @@ import {
   OPENCODE_VERSION,
   parseReview,
   releaseTarget,
+  removeSymlinks,
   runReview,
   sha256Hex,
   splitFindings,
@@ -377,8 +378,26 @@ test(
 );
 
 test(
+  'removeSymlinks deletes symlinks recursively and keeps regular files',
+  inTemp((temp) => {
+    const nested = join(temp, 'sub');
+    mkdirSync(nested, { recursive: true });
+    writeFileSync(join(temp, 'keep.txt'), 'ok');
+    symlinkSync('/etc/hosts', join(temp, 'link.txt'));
+    symlinkSync('/etc/hosts', join(nested, 'nested-link.txt'));
+    removeSymlinks(temp);
+    assert.equal(existsSync(join(temp, 'keep.txt')), true);
+    assert.equal(existsSync(join(temp, 'link.txt')), false);
+    assert.equal(existsSync(join(nested, 'nested-link.txt')), false);
+  }),
+);
+
+test(
   'runReview posts inline findings and a summary',
   inTemp((temp) => {
+    const work = join(temp, 'work');
+    mkdirSync(work, { recursive: true });
+    symlinkSync('/etc/hosts', join(work, 'escape'));
     const { calls, exec } = fakeExec({ output: ndjson([JSON.stringify(payload)]) });
     runReview({
       env: reviewEnv(temp, { GH_TOKEN: 'gh-secret', GITHUB_TOKEN: 'github-secret' }),
@@ -386,7 +405,9 @@ test(
       arch: 'x64',
       exec,
       target: fakeTarget,
+      cwd: work,
     });
+    assert.equal(existsSync(join(work, 'escape')), false);
 
     const run = calls.find((call) => call.args[0] === 'run');
     assert.ok(run.file.startsWith(join(temp, 'opencode-')));
@@ -432,6 +453,7 @@ test(
       arch: 'arm64',
       exec,
       target: fakeTarget,
+      cwd: temp,
     });
     const run = calls.find((call) => call.args[0] === 'run');
     assert.equal(run.args[6], 'opencode-go/glm-5.4');
@@ -455,7 +477,7 @@ test(
     };
     const { calls, exec } = fakeExec({ output: ndjson([JSON.stringify(messy)]) });
     assert.throws(
-      () => runReview({ env: reviewEnv(temp), platform: 'linux', arch: 'x64', exec, target: fakeTarget }),
+      () => runReview({ env: reviewEnv(temp), platform: 'linux', arch: 'x64', exec, target: fakeTarget, cwd: temp }),
       /could not be posted as inline review threads/,
     );
     assert.equal(apiCall(calls, '/pulls/'), undefined);
@@ -472,7 +494,7 @@ test(
   inTemp((temp) => {
     const { calls, exec } = fakeExec({ output: ndjson([JSON.stringify(payload)]), failReviews: true });
     assert.throws(
-      () => runReview({ env: reviewEnv(temp), platform: 'linux', arch: 'x64', exec, target: fakeTarget }),
+      () => runReview({ env: reviewEnv(temp), platform: 'linux', arch: 'x64', exec, target: fakeTarget, cwd: temp }),
       /could not be posted as inline review threads/,
     );
     const { body } = JSON.parse(apiCall(calls, '/issues/7/comments').options.input);

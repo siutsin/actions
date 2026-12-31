@@ -66,6 +66,7 @@ test('posts inline findings and a summary through gh after verifying checksum', 
       platform: 'linux',
       arch: 'x64',
       target: { asset: 'opencode-linux-x64.tar.gz', sha256: sha256Hex('fake-tarball') },
+      cwd: join(dir, 'tmp'),
     });
     const read = (name) => (existsSync(join(dir, name)) ? JSON.parse(readFileSync(join(dir, name), 'utf8')) : null);
     assert.deepEqual(read('reviews.json'), {

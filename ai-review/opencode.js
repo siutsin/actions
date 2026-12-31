@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { botName } from '../lib/review-gate.js';
@@ -205,13 +205,24 @@ export function summaryBody(review, valid, invalid, inlinePosted) {
   return lines.join('\n');
 }
 
+// Removes every symlink under dir before OpenCode runs, so a committed symlink
+// (such as to /proc/self/environ) cannot be followed by read or grep to leak env.
+export function removeSymlinks(dir) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isSymbolicLink()) unlinkSync(full);
+    else if (entry.isDirectory()) removeSymlinks(full);
+  }
+}
+
 // One full review. exec(file, args, options?) runs a command and returns its
 // stdout as text. Throws on a missing key, a bad download, a failed diff or
 // run, unparsable output, or findings that could not be posted inline.
-export function runReview({ env, platform, arch, exec, target }) {
+export function runReview({ env, platform, arch, exec, target, cwd = process.cwd() }) {
   if (!env.OPENCODE_API_KEY) throw new Error('OPENCODE_API_KEY is required to run the opencode provider');
   const bin = installOpencode({ env, platform, arch, exec, target });
   const diff = exec('gh', ['pr', 'diff', env.PR_NUMBER]);
+  removeSymlinks(cwd);
   // Strip GitHub tokens and disable project config so untrusted PR files
   // (.opencode/, opencode.json) cannot load plugins/MCPs or read tokens.
   const { GH_TOKEN: _ghToken, GITHUB_TOKEN: _githubToken, ...childEnv } = env;
@@ -227,6 +238,7 @@ export function runReview({ env, platform, arch, exec, target }) {
       env.OPENCODE_MODEL || 'opencode-go/kimi-k3.1-pro',
     ],
     {
+      cwd,
       env: { ...childEnv, OPENCODE_CONFIG_CONTENT, OPENCODE_DISABLE_PROJECT_CONFIG: '1' },
       input: buildPrompt(diff, env.INSTRUCTIONS),
     },
