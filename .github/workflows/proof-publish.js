@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { pushArchive } from '../../lib/push-archive.js';
@@ -8,9 +9,9 @@ import { pushArchive } from '../../lib/push-archive.js';
 const { ARCHIVE, RUNNER_TEMP } = process.env;
 const archive = `oci-archive:${ARCHIVE}`;
 console.log(execFileSync('skopeo', ['--version'], { encoding: 'utf8' }).trim());
-const children = JSON.parse(execFileSync('skopeo', ['inspect', '--raw', archive])).manifests.map(
-  (manifest) => manifest.digest,
-);
+const raw = execFileSync('skopeo', ['inspect', '--raw', archive]);
+const originalDigest = `sha256:${createHash('sha256').update(raw).digest('hex')}`;
+const children = JSON.parse(raw).manifests.map((manifest) => manifest.digest);
 const dir = mkdtempSync(join(RUNNER_TEMP, 'proof-'));
 const digest = pushArchive(archive, 'docker://localhost:5000/proof/image', ['--tls-verify=false'], dir);
 const response = await fetch(`http://localhost:5000/v2/proof/image/manifests/${digest}`, {
@@ -25,4 +26,13 @@ if (pushed.mediaType !== 'application/vnd.oci.image.index.v1+json')
 const pushedChildren = pushed.manifests.map((manifest) => manifest.digest);
 if (pushedChildren.join() !== children.join())
   throw new Error(`child digests changed: ${pushedChildren.join()} != ${children.join()}`);
+// Tripwire: this proof only tests the fix while Skopeo re-serialises the index for
+// this archive. Fail loudly if the base image or Skopeo stops doing that.
+if (digest === originalDigest)
+  throw new Error(`pushed digest equals the original ${originalDigest}; the index was not normalised`);
+for (const manifest of pushed.manifests) {
+  if (!manifest.platform || manifest.platform.architecture === 'unknown') continue;
+  if (manifest.annotations?.['io.github.containers.compression.zstd'] !== 'true')
+    throw new Error(`platform entry ${manifest.digest} has no zstd annotation`);
+}
 console.log(`pushed ${digest} with ${children.length} children unchanged`);
