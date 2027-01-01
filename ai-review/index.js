@@ -143,8 +143,11 @@ function initialResult(name, ctx, fallbackRun = false) {
   )
     return makeResult(name, 'error', [], `${name} fallback did not run.`);
   if (env[`${prefix}_STEP_OUTCOME`] === 'failure') {
-    if ((fallback || fallbackRun) && stepQuota(name, fallbackRun))
+    if ((fallback || fallbackRun) && stepQuota(name, fallbackRun)) {
+      const findings = PROVIDERS[name].findings(fetchThreads(), pr.head.sha);
+      if (findings.length) return makeResult(name, 'findings', findings);
       return makeResult(name, 'quota', [], `${name} quota exhausted`);
+    }
     if (name === 'claude')
       return makeResult(name, 'error', [], 'Claude step failed before its marked summary arrived.');
     const label = name === 'muse' ? 'Muse' : 'OpenCode';

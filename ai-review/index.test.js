@@ -26,6 +26,10 @@ if (joined.includes('/files')) {
   if (res.files === 'FAIL') process.exit(3);
   process.stdout.write(res.files);
 } else if (args[1] === 'graphql') {
+  if (res.failThreads) {
+    process.stderr.write('boom\\n');
+    process.exit(3);
+  }
   const count = bump('graphql-count');
   const page = res.threads[Math.min(count - 1, res.threads.length - 1)];
   process.stdout.write(JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: page } } } }));
@@ -152,6 +156,7 @@ function run(
     files = 'README.md\n',
     failFirstComments = false,
     failAllComments = false,
+    failThreads = false,
     execution = {},
   } = {},
 ) {
@@ -160,7 +165,7 @@ function run(
     writeFileSync(join(dir, 'gh'), FAKE_GH, { mode: 0o755 });
     writeFileSync(
       join(dir, 'responses.json'),
-      JSON.stringify({ files, comments, threads, failFirstComments, failAllComments }),
+      JSON.stringify({ files, comments, threads, failFirstComments, failAllComments, failThreads }),
     );
     writeFileSync(join(dir, 'event.json'), JSON.stringify(event));
     writeFileSync(join(dir, 'output'), '');
@@ -954,4 +959,96 @@ test('muse participates in the normal clean, missing-key and timeout results', (
   const timeout = check({ env: { AI_REVIEW_PROVIDERS: 'muse', META_API_KEY: 'tok' } });
   assert.equal(timeout.status, 1);
   assert.match(timeout.stdout, /Muse review did not finish/);
+});
+
+test('hosted quota keeps unresolved head findings instead of falling back', () => {
+  const museThread = structuredClone(opencodeThread);
+  museThread.comments.nodes[0].body = '[ai-review-muse] Bug';
+  const claudeExecution = JSON.stringify([{ type: 'rate_limit_event', rate_limit_info: { status: 'rejected' } }]);
+  const cases = [
+    [
+      'claude',
+      {
+        AI_REVIEW_PROVIDERS: 'claude',
+        CLAUDE_CODE_OAUTH_TOKEN: 'tok',
+        CLAUDE_STEP_OUTCOME: 'failure',
+        FALLBACK_PROVIDER: 'opencode',
+        OPENCODE_API_KEY: 'tok',
+        OPENCODE_FALLBACK_STEP_OUTCOME: 'success',
+      },
+      { CLAUDE_EXECUTION_FILE: claudeExecution },
+      claudeThread,
+      opencodeSummary,
+      /::error file=src\/b\.js,line=2::Unresolved claude finding/,
+    ],
+    [
+      'opencode',
+      {
+        AI_REVIEW_PROVIDERS: 'opencode',
+        OPENCODE_API_KEY: 'tok',
+        OPENCODE_STEP_OUTCOME: 'failure',
+        OPENCODE_QUOTA: 'true',
+        FALLBACK_PROVIDER: 'muse',
+        META_API_KEY: 'tok',
+        MUSE_FALLBACK_STEP_OUTCOME: 'success',
+      },
+      {},
+      opencodeThread,
+      museSummary,
+      /::error file=src\/c\.js,line=9::Unresolved opencode finding/,
+    ],
+    [
+      'muse',
+      {
+        AI_REVIEW_PROVIDERS: 'muse',
+        META_API_KEY: 'tok',
+        MUSE_STEP_OUTCOME: 'failure',
+        MUSE_QUOTA: 'true',
+        FALLBACK_PROVIDER: 'opencode',
+        OPENCODE_API_KEY: 'tok',
+        OPENCODE_FALLBACK_STEP_OUTCOME: 'success',
+      },
+      {},
+      museThread,
+      opencodeSummary,
+      /::error file=src\/c\.js,line=9::Unresolved muse finding/,
+    ],
+  ];
+  for (const [name, env, execution, thread, backupSummary, findingPattern] of cases) {
+    const waited = wait({ env, execution, threads: [pageWith([thread])] });
+    assert.equal(waited.status, 0, name);
+    assert.match(waited.output, /primary-results=.*"state":"findings"/, name);
+    assert.doesNotMatch(waited.output, /"state":"quota"/, name);
+    assert.doesNotMatch(waited.output, /fallback-should-run/, name);
+
+    const checked = check({
+      env,
+      execution,
+      comments: [[[backupSummary]]],
+      threads: [pageWith([thread])],
+    });
+    assert.equal(checked.status, 1, name);
+    assert.match(checked.stdout, findingPattern, name);
+
+    const resolved = structuredClone(thread);
+    resolved.isResolved = true;
+    const quota = wait({ env, execution, threads: [pageWith([resolved])] });
+    assert.equal(quota.status, 0, name);
+    assert.match(quota.output, /primary-results=.*"state":"quota"/, name);
+    assert.match(quota.output, /fallback-should-run=true/, name);
+  }
+
+  const readError = wait({
+    env: {
+      AI_REVIEW_PROVIDERS: 'opencode',
+      OPENCODE_API_KEY: 'tok',
+      OPENCODE_STEP_OUTCOME: 'failure',
+      OPENCODE_QUOTA: 'true',
+      FALLBACK_PROVIDER: 'muse',
+      META_API_KEY: 'tok',
+    },
+    failThreads: true,
+  });
+  assert.notEqual(readError.status, 0);
+  assert.doesNotMatch(readError.output, /"state":"quota"/);
 });

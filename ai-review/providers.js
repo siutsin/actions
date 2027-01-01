@@ -90,35 +90,24 @@ const strictSkipReason = ({ sender, allowedBots, pr, ...prContext }) => {
 
 // Pending until the marked summary arrives inside the run window. The marked
 // unresolved threads for this head, from any run, are the findings.
-const markedRound =
-  (name, findingsOf, summaryOf) =>
-  ({ comments, threads }, { headSha, windowStart }) => {
-    const findings = findingsOf(threads, headSha);
-    if (!summaryOf(comments, windowStart)) return makeResult(name, 'pending', findings);
-    return makeResult(name, findings.length ? 'findings' : 'clean', findings);
-  };
-
-const claude = {
+const markedProvider = (name, findings, summaryOf) => ({
   requiresToken: true,
   skipReason: strictSkipReason,
-  round: markedRound('claude', attributedFindings, summarySeen),
-};
+  findings,
+  round({ comments, threads }, { headSha, windowStart }) {
+    const open = findings(threads, headSha);
+    if (!summaryOf(comments, windowStart)) return makeResult(name, 'pending', open);
+    return makeResult(name, open.length ? 'findings' : 'clean', open);
+  },
+});
 
-const opencode = {
-  requiresToken: true,
-  skipReason: strictSkipReason,
-  round: markedRound('opencode', opencodeFindings, opencodeSummarySeen),
-};
-
-const muse = {
-  requiresToken: true,
-  skipReason: strictSkipReason,
-  round: markedRound(
-    'muse',
-    (threads, headSha) => opencodeFindings(threads, headSha, 'muse'),
-    (comments, windowStart) => opencodeSummarySeen(comments, windowStart, 'muse'),
-  ),
-};
+const claude = markedProvider('claude', attributedFindings, summarySeen);
+const opencode = markedProvider('opencode', opencodeFindings, opencodeSummarySeen);
+const muse = markedProvider(
+  'muse',
+  (threads, headSha) => opencodeFindings(threads, headSha, 'muse'),
+  (comments, windowStart) => opencodeSummarySeen(comments, windowStart, 'muse'),
+);
 
 // Register a provider here. Adding one needs no change to aggregation.
 export const PROVIDERS = { codex, claude, opencode, muse };
