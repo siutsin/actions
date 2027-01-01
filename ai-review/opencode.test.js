@@ -9,6 +9,7 @@ import {
   eventTexts,
   extractJson,
   installOpencode,
+  isQuotaFailure,
   OPENCODE_CONFIG_CONTENT,
   OPENCODE_VERSION,
   parseReview,
@@ -165,6 +166,20 @@ test('eventTexts returns part text list and skips other lines', () => {
   assert.deepEqual(eventTexts(JSON.stringify({ text: 'plain text field' })), ['plain text field']);
   assert.deepEqual(eventTexts(''), []);
 });
+test('eventTexts reads a completed Muse terminal event', () => {
+  const event = { payload_type: 'run.terminal.completed', payload: { text: JSON.stringify(payload) } };
+  assert.deepEqual(eventTexts(JSON.stringify(event)), [JSON.stringify(payload)]);
+});
+test('opencode quota matches only the structured Go limit error', () => {
+  assert.equal(
+    isQuotaFailure(`not json\n${JSON.stringify({ type: 'error', error: { type: 'provider.go-limit', status: 429 } })}`),
+    true,
+  );
+  assert.equal(isQuotaFailure(JSON.stringify({ type: 'error', error: { type: 'provider.rate-limit' } })), false);
+  assert.equal(isQuotaFailure('HTTP 429'), false);
+  assert.equal(isQuotaFailure(undefined), false);
+});
+
 test('parseReview reads fenced JSON from events and ignores earlier narration with braces', () => {
   assert.deepEqual(
     parseReview(ndjson(['Checking { env.FOO } now.', `Here:\n\`\`\`json\n${JSON.stringify(payload)}\n\`\`\``])),

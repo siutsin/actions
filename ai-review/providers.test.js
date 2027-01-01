@@ -11,6 +11,8 @@ test('providers parse a set', () => {
   assert.deepEqual(parseProviders('codex'), ['codex']);
   assert.deepEqual(parseProviders('claude'), ['claude']);
   assert.deepEqual(parseProviders('opencode'), ['opencode']);
+  assert.deepEqual(parseProviders('muse'), ['muse']);
+  assert.deepEqual(parseProviders('codex,muse'), ['codex', 'muse']);
   assert.deepEqual(parseProviders('codex, claude'), ['codex', 'claude']);
   assert.deepEqual(parseProviders('codex,opencode'), ['codex', 'opencode']);
   assert.deepEqual(parseProviders('claude, opencode'), ['claude', 'opencode']);
@@ -26,7 +28,7 @@ test('providers rejects unknown names', () => {
 });
 test('providers rejects none combined with others', () => {
   assert.throws(() => parseProviders('none,codex'), /cannot combine none/);
-  assert.throws(() => parseProviders('none,opencode'), /cannot combine none with codex, claude or opencode/);
+  assert.throws(() => parseProviders('none,opencode'), /cannot combine none with codex, claude, opencode or muse/);
 });
 
 const r = (state) => makeResult('codex', state);
@@ -188,6 +190,27 @@ test('codex round reports pending, clean and findings', () => {
   );
 });
 
+test('codex quota ignores a limit signal while an unresolved head thread exists', () => {
+  const ctx = { headSha };
+  const failed = {
+    user: { type: 'Bot', login: 'chatgpt-codex-connector[bot]' },
+    body: `<!-- codex-review-state:v1 ${JSON.stringify({ code_review: { commit_sha: headSha, status: 'failed', has_unresolved_findings: true } })} -->`,
+    createdAt: '2026-01-01T00:05:00.000Z',
+    updatedAt: '2026-01-01T00:05:02.000Z',
+  };
+  const limit = {
+    user: { type: 'Bot', login: 'chatgpt-codex-connector[bot]' },
+    body: 'You have reached your Codex usage limits for code reviews.',
+    createdAt: '2026-01-01T00:05:04.000Z',
+  };
+  const resolvedThread = structuredClone(codexThread);
+  resolvedThread.isResolved = true;
+  assert.equal(PROVIDERS.codex.quota({ comments: [failed], threads: [] }, ctx), false);
+  assert.equal(PROVIDERS.codex.quota({ comments: [failed, limit], threads: [] }, ctx), true);
+  assert.equal(PROVIDERS.codex.quota({ comments: [failed, limit], threads: [resolvedThread] }, ctx), true);
+  assert.equal(PROVIDERS.codex.quota({ comments: [failed, limit], threads: [codexThread] }, ctx), false);
+});
+
 const windowStart = '2026-01-01T00:00:00.000Z';
 const claudeThread = {
   isResolved: false,
@@ -249,8 +272,25 @@ test('opencode round waits for the summary, then reports findings', () => {
   assert.equal(findings.provider, 'opencode');
   assert.deepEqual(findings.findings, [{ path: 'src/c.js', line: 9 }]);
 });
-test('codex needs no token; claude and opencode do', () => {
+test('muse uses the full gate and marked summaries', () => {
+  assert.equal(PROVIDERS.muse.skipReason(gateCtx()), null);
+  const summary = {
+    user: { type: 'Bot', login: 'github-actions[bot]' },
+    body: '[ai-review-muse-summary]\nDone',
+    createdAt: '2026-01-01T00:07:00.000Z',
+  };
+  const thread = structuredClone(opencodeThread);
+  thread.comments.nodes[0].body = '[ai-review-muse] Bug';
+  const ctx = { headSha, windowStart };
+  assert.equal(PROVIDERS.muse.round({ comments: [], threads: [thread] }, ctx).state, 'pending');
+  const got = PROVIDERS.muse.round({ comments: [summary], threads: [thread] }, ctx);
+  assert.equal(got.provider, 'muse');
+  assert.equal(got.state, 'findings');
+});
+
+test('codex needs no token; hosted providers do', () => {
   assert.equal(PROVIDERS.claude.requiresToken, true);
   assert.equal(PROVIDERS.opencode.requiresToken, true);
+  assert.equal(PROVIDERS.muse.requiresToken, true);
   assert.equal(PROVIDERS.codex.requiresToken, false);
 });

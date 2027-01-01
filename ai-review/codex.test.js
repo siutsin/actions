@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { boundThreads, decide, parseState, verdictFor } from './codex.js';
+import { boundThreads, decide, parseState, quotaFailure, verdictFor } from './codex.js';
 
 const botLogin = 'chatgpt-codex-connector';
 const head = 'abc123';
@@ -99,6 +99,49 @@ test('the bot login ignores case and the [bot] suffix', () => {
     head,
   );
   assert.deepEqual(got, { hasUnresolvedFindings: false });
+});
+
+const quotaComment = (body, createdAt, updatedAt) => ({
+  ...comment(body),
+  createdAt,
+  ...(updatedAt ? { updatedAt } : {}),
+});
+const failedComment = (fields = {}) =>
+  quotaComment(state({ code_review: { commit_sha: head, status: 'failed', ...fields } }), '2027-01-01T15:54:26Z');
+
+test('codex quota needs a failed head review and a nearby known limit comment', () => {
+  const failed = failedComment();
+  for (const text of [
+    'You have reached your Codex usage limits for code reviews.',
+    'Codex usage limits have been reached for code reviews.',
+    'This review could not start because the paying account has exhausted its Codex allowance.',
+  ]) {
+    const limit = quotaComment(text, '2027-01-01T15:54:28Z');
+    assert.equal(quotaFailure([failed, limit], botLogin, head), true);
+  }
+});
+
+test('codex quota uses the summary update time when the Connector edits an old comment', () => {
+  const failed = {
+    ...failedComment(),
+    createdAt: '2027-01-01T15:50:03Z',
+    updatedAt: '2027-01-01T15:54:26Z',
+  };
+  const limit = quotaComment('Codex usage limits have been reached for code reviews.', '2027-01-01T15:54:28Z');
+  assert.equal(quotaFailure([failed, limit], botLogin, head), true);
+});
+
+test('codex quota rejects unrelated failures, limits and times', () => {
+  const limit = quotaComment('You have reached your Codex usage limits for code reviews.', '2027-01-01T15:54:28Z');
+  assert.equal(quotaFailure([failedComment()], botLogin, head), false);
+  assert.equal(quotaFailure([limit], botLogin, head), false);
+  assert.equal(quotaFailure([failedComment({ commit_sha: 'old' }), limit], botLogin, head), false);
+  assert.equal(quotaFailure([failedComment({ status: 'completed' }), limit], botLogin, head), false);
+  assert.equal(quotaFailure([failedComment(), { ...limit, body: 'HTTP 429' }], botLogin, head), false);
+  assert.equal(quotaFailure([failedComment(), { ...limit, createdAt: '2027-01-01T15:56:00Z' }], botLogin, head), false);
+  assert.equal(quotaFailure([failedComment(), { ...limit, createdAt: 'not-a-date' }], botLogin, head), false);
+  const human = { ...limit, user: { type: 'User', login: botLogin } };
+  assert.equal(quotaFailure([failedComment(), human], botLogin, head), false);
 });
 
 const thread = (fields = {}) => ({

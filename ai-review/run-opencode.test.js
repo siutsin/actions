@@ -82,6 +82,63 @@ test('posts inline findings and a summary through gh after verifying checksum', 
   }
 });
 
+test('main preserves a structured Muse quota failure in the step output', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ai-review-muse-quota-'));
+  const oldPath = process.env.PATH;
+  try {
+    mkdirSync(join(dir, 'bin'), { recursive: true });
+    mkdirSync(join(dir, 'tmp'), { recursive: true });
+    writeFileSync(join(dir, 'bin', 'gh'), FAKE_GH, { mode: 0o755 });
+    const event = JSON.stringify({
+      payload_type: 'task.lifecycle.status',
+      payload: { event: { details: { facets: [{ error_kind: 'tier_limit' }] } } },
+    });
+    const binary = '#!/usr/bin/env node\n';
+    const curl = `#!/usr/bin/env node\nrequire('node:fs').writeFileSync(process.argv[process.argv.indexOf('--output') + 1], ${JSON.stringify(binary)});\n`;
+    const docker = `#!/usr/bin/env node\nif (process.argv[2] === 'run') { console.log(${JSON.stringify(event)}); process.exit(1); }\n`;
+    writeFileSync(join(dir, 'bin', 'curl'), curl, { mode: 0o755 });
+    writeFileSync(join(dir, 'bin', 'docker'), docker, { mode: 0o755 });
+    process.env.PATH = `${join(dir, 'bin')}:${oldPath}`;
+    assert.throws(
+      () =>
+        main({
+          env: {
+            AI_REVIEW_PROVIDER: 'muse',
+            PATH: process.env.PATH,
+            RUNNER_TEMP: join(dir, 'tmp'),
+            GITHUB_OUTPUT: join(dir, 'output'),
+            META_API_KEY: 'dummy',
+            GITHUB_REPOSITORY: 'me/repo',
+            PR_NUMBER: '7',
+            HEAD_SHA: 'abc123',
+          },
+          platform: 'linux',
+          arch: 'x64',
+          target: { asset: 'muse-x86-linux', sha256: sha256Hex(binary) },
+          cwd: join(dir, 'tmp'),
+        }),
+      /Command failed/,
+    );
+    assert.equal(readFileSync(join(dir, 'output'), 'utf8'), 'quota=true\n');
+  } finally {
+    process.env.PATH = oldPath;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('main does not write a quota output for an ordinary provider error', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ai-review-error-'));
+  try {
+    assert.throws(
+      () => main({ env: { OPENCODE_API_KEY: '', GITHUB_OUTPUT: join(dir, 'output') } }),
+      /OPENCODE_API_KEY is required/,
+    );
+    assert.equal(existsSync(join(dir, 'output')), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('CLI entrypoint exits 1 with an error annotation without an API key', () => {
   const { status, stderr } = spawnSync(process.execPath, [join(import.meta.dirname, 'run-opencode.js')], {
     encoding: 'utf8',
