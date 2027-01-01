@@ -168,6 +168,9 @@ export function runReview({ env, platform, arch, exec, target, cwd = process.cwd
   const gitShadow = mkdtempSync(join(env.RUNNER_TEMP || tmpdir(), 'muse-git-'));
   chmodSync(gitShadow, 0o755);
   const name = `ai-review-muse-${randomUUID()}`;
+  // Ember 1.1 is the default and runs at max effort. Other models, for example
+  // muse-spark-1.3, need an explicit muse_model and get no effort argument.
+  const model = env.MUSE_MODEL || 'muse-ember-1.1';
   const museArgs = [
     'exec',
     '--json',
@@ -188,10 +191,9 @@ export function runReview({ env, platform, arch, exec, target, cwd = process.cwd
     '--output-schema',
     '/prompt/schema.json',
     '--model',
-    // muse-spark-1.1 exists in the Model API but is not available in Muse
-    // Code; 1.3 is the current Spark id Muse Code serves.
-    env.MUSE_MODEL || 'muse-spark-1.3',
+    model,
   ];
+  if (model === 'muse-ember-1.1') museArgs.push('--reasoning-effort', 'max');
   if (env.MAX_TURNS) museArgs.push('--max-model-steps', env.MAX_TURNS);
   // Only the binary, the read-only workspace, the prompt/schema dir, the
   // empty .git shadow and the CA bundle are mounted. Posting with gh stays
