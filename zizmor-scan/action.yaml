@@ -29,7 +29,7 @@ runs:
         GH_TOKEN: ${{ github.token }}
         CODE_SCANNING: ${{ inputs.code_scanning == 'true' && !github.event.repository.private }}
         # renovate: zizmorcore/zizmor
-        ZIZMOR_VERSION: 1.33.1
+        ZIZMOR_VERSION: 1.34.0
         VERSION: ${{ inputs.version }}
         STRICT_COLLECTION: ${{ inputs.strict_collection }}
         MIN_SEVERITY: ${{ inputs.min_severity }}
