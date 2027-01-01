@@ -175,7 +175,7 @@ Muse runs only inside a pinned `debian:trixie-slim` container (`docker run --rm 
 
 The container keeps default network egress so Muse can reach the Meta API. Confinement stops local host file and process reads, but it does not stop Muse from sending workspace content it read to Meta.
 
-`muse_timeout_minutes` defaults to 30 and stops the Muse run and removes its container at that limit, independently of `wait_minutes` and the job timeout. `max_turns` sets Muse's `--max-model-steps`; empty omits that limit. The job `timeout-minutes` must cover the Muse process at this default, the download, and any subsequent primary or backup polling. If you raise the Muse limit or the waits, raise the job timeout to match.
+`muse_timeout_minutes` defaults to 30 and stops the Muse run and removes its container at that limit, independently of `wait_minutes` and the job timeout. `max_turns` sets Muse's `--max-model-steps`; empty omits that limit. The job `timeout-minutes` must cover the Muse process at this default, the download, and any subsequent primary or backup polling. Raise the job `timeout-minutes` when `muse` is enabled, for example to 40 for `providers: muse`, and higher with other providers or a fallback. If you raise the Muse limit or the waits, raise the job timeout to match.
 
 Muse posts as `github-actions[bot]` with `[ai-review-muse]` inline markers and `[ai-review-muse-summary]` on its summary. Attribution, head binding, invalid findings, and unresolved-thread rules are the same as for OpenCode.
 
