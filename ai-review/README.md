@@ -60,7 +60,7 @@ The backup runs at most once, after a primary quota failure. If it is already in
 The existing aggregation rule is unchanged: after those substitutions, every slot must be clean or resolved, subject to the same timeout rule. The action still sets the single `ai-review` check once. Selecting Codex as backup does not trigger the Connector; it starts polling after the quota failure, so the Codex prerequisites must already be configured. Claude uses a second Claude Code run only when selected as backup and not already enabled.
 
 ```yaml
-- uses: siutsin/actions/ai-review@<commit sha> # ai-review/v1.2.0
+- uses: siutsin/actions/ai-review@<commit sha> # ai-review/v1.3.0
   with:
     providers: codex
     fallback_provider: opencode
@@ -163,7 +163,7 @@ Muse runs only on explicit opt-in as a primary or after a quota failure as the s
       contents: read
       pull-requests: write
     steps:
-      - uses: siutsin/actions/ai-review@<commit sha> # ai-review/v1.2.0
+      - uses: siutsin/actions/ai-review@<commit sha> # ai-review/v1.3.0
         with:
           providers: muse
           meta_api_key: ${{ secrets.META_API_KEY }}
