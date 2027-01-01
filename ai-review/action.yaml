@@ -26,6 +26,9 @@ inputs:
   muse_timeout_minutes:
     description: Maximum minutes for one Muse process, independently of the job and polling timeouts.
     default: "15"
+  muse_review_verdict:
+    description: Set to true to let muse approve or request changes on the reviewed head. Approval needs a repository setting, see the README.
+    default: "false"
   wait_minutes:
     description: Minutes to wait for every enabled provider to finish.
     default: "15"
@@ -127,6 +130,7 @@ runs:
         MAX_TURNS: ${{ inputs.max_turns }}
         META_API_KEY: ${{ inputs.meta_api_key }}
         MUSE_MODEL: ${{ inputs.muse_model }}
+        MUSE_REVIEW_VERDICT: ${{ inputs.muse_review_verdict }}
         MUSE_TIMEOUT_MINUTES: ${{ inputs.muse_timeout_minutes }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
       run: node "$GITHUB_ACTION_PATH/run-opencode.js"
@@ -203,6 +207,7 @@ runs:
         MAX_TURNS: ${{ inputs.max_turns }}
         META_API_KEY: ${{ inputs.meta_api_key }}
         MUSE_MODEL: ${{ inputs.muse_model }}
+        MUSE_REVIEW_VERDICT: ${{ inputs.muse_review_verdict }}
         MUSE_TIMEOUT_MINUTES: ${{ inputs.muse_timeout_minutes }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
       run: node "$GITHUB_ACTION_PATH/run-opencode.js"

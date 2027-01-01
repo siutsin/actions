@@ -179,6 +179,20 @@ The container keeps default network egress so Muse can reach the Meta API. Confi
 
 Muse posts as `github-actions[bot]` with `[ai-review-muse]` inline markers and `[ai-review-muse-summary]` on its summary. Attribution, head binding, invalid findings, and unresolved-thread rules are the same as for OpenCode.
 
+#### Optional muse review verdict
+
+Set `muse_review_verdict: "true"` to let Muse approve a PR or request changes. The default is off, and it applies to Muse only, as primary or backup. Keep the `pull-requests: write` permission.
+
+Before you turn it on, a repository admin must enable **Settings** → **Actions** → **General** → **Allow GitHub Actions to create and approve pull requests**. Without it, the API rejects the approval with HTTP 422 and the Muse step fails.
+
+- Muse requests changes when the run has valid findings or the head has unresolved Muse threads. It approves when there are no findings and no such threads.
+- A verdict is bound to the exact reviewed head SHA. Muse sends none when the PR head moved, the PR is a draft, or the review failed.
+- Muse sends no verdict, neither approval nor request for changes, when the root `AGENTS.md` differs between the merge base and the head commit. The review prompt follows that file, so a PR must not steer its own verdict by editing it. The check result still applies.
+- That guard covers only changes to the root `AGENTS.md`. Muse also reads the diff and the checked-out PR files, including files that `AGENTS.md` references and code comments, so PR content can still steer a verdict.
+- Do not make a Muse verdict the only required approval, especially when `allowed_roles` includes more than `OWNER`. The `ai-review` check and human review remain the governing signals.
+- All workflows share the `github-actions[bot]` identity. Its request for changes stays until that identity approves or a person dismisses it.
+- A later push does not dismiss an approval unless the repository dismisses stale approvals.
+
 ## Inputs
 
 | Input                     | Default                     | Description                                                                                                |
@@ -191,6 +205,7 @@ Muse posts as `github-actions[bot]` with `[ai-review-muse]` inline markers and `
 | `meta_api_key`            | Empty                       | Meta API key. Required when Muse is enabled or needed as backup                                            |
 | `muse_model`              | `muse-spark-1.3`            | Muse model                                                                                                 |
 | `muse_timeout_minutes`    | `15`                        | Maximum minutes for one Muse process, separate from polling and the job timeout                            |
+| `muse_review_verdict`     | `false`                     | Set to `true` to let Muse approve or request changes. Needs a repository setting, see Muse prerequisites   |
 | `wait_minutes`            | `15`                        | Minutes to wait for each primary or backup result                                                          |
 | `fail_on_timeout`         | `true`                      | Set to `false` to pass a timeout alone with a warning. Findings and errors still fail                      |
 | `review_drafts`           | `false`                     | Whether to review draft PRs                                                                                |

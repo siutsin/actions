@@ -2,7 +2,16 @@ import { randomUUID } from 'node:crypto';
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildPrompt, parseReview, postReview, removeSymlinks, verifyChecksum } from './opencode.js';
+import {
+  attributedFindings,
+  buildPrompt,
+  parseReview,
+  postReview,
+  removeSymlinks,
+  splitFindings,
+  verifyChecksum,
+} from './opencode.js';
+import { fetchThreads } from './threads.js';
 
 export const MUSE_VERSION = '1.5.5-R11585.1';
 
@@ -89,6 +98,51 @@ export function isQuotaFailure(output) {
     }
   }
   return false;
+}
+
+// Blob SHA of the root AGENTS.md at ref, or null when the file is absent. Only
+// the missing-file 404 means absent, so an unknown ref or other error throws.
+function agentsBlob({ env, exec }, ref) {
+  try {
+    return JSON.parse(exec('gh', ['api', `repos/${env.GITHUB_REPOSITORY}/contents/AGENTS.md?ref=${ref}`])).sha;
+  } catch (error) {
+    if (String(error.stderr).includes('Not Found (HTTP 404)')) return null;
+    throw error;
+  }
+}
+
+// Opt-in APPROVE or REQUEST_CHANGES for HEAD_SHA. Errors propagate, so a failed
+// read or POST never looks like a clean review.
+function submitVerdict({ env, exec, review }) {
+  if (env.MUSE_REVIEW_VERDICT !== 'true') return;
+  // Invalid-only findings never get here: postReview throws and the caller skips.
+  const open =
+    splitFindings(review.findings).valid.length ||
+    attributedFindings(fetchThreads(exec, env.GITHUB_REPOSITORY, env.PR_NUMBER), env.HEAD_SHA, 'muse').length;
+  const path = `repos/${env.GITHUB_REPOSITORY}/pulls/${env.PR_NUMBER}`;
+  // The diff is read from the current head, which may be newer than HEAD_SHA.
+  const pr = JSON.parse(exec('gh', ['api', path]));
+  if (pr.head.sha !== env.HEAD_SHA || pr.draft) {
+    console.log('::notice::Muse submitted no review verdict, because the PR head moved or the PR is a draft.');
+    return;
+  }
+  // The review prompt follows AGENTS.md, so a PR that edits it must not steer its own verdict.
+  // Compare with the merge base, so later base-branch edits do not count as changes by the PR.
+  const compare = `repos/${env.GITHUB_REPOSITORY}/compare/${pr.base.sha}...${env.HEAD_SHA}`;
+  const mergeBase = JSON.parse(exec('gh', ['api', compare])).merge_base_commit.sha;
+  if (agentsBlob({ env, exec }, mergeBase) !== agentsBlob({ env, exec }, env.HEAD_SHA)) {
+    console.log(
+      '::notice::Muse submitted no review verdict, because root AGENTS.md differs between the merge base and head.',
+    );
+    return;
+  }
+  exec('gh', ['api', `${path}/reviews`, '--method', 'POST', '--input', '-'], {
+    input: JSON.stringify({
+      commit_id: env.HEAD_SHA,
+      event: open ? 'REQUEST_CHANGES' : 'APPROVE',
+      body: open ? 'Muse found unresolved problems.' : 'Muse found no problems.',
+    }),
+  });
 }
 
 export function runReview({ env, platform, arch, exec, target, cwd = process.cwd() }) {
@@ -194,5 +248,13 @@ export function runReview({ env, platform, arch, exec, target, cwd = process.cwd
     }
     throw error;
   }
-  postReview({ env, exec, review: parseReview(output), provider: 'muse' });
+  const review = parseReview(output);
+  try {
+    postReview({ env, exec, review, provider: 'muse' });
+  } catch (error) {
+    // Valid findings still request changes when they could not all be posted.
+    if (splitFindings(review.findings).valid.length) submitVerdict({ env, exec, review });
+    throw error;
+  }
+  submitVerdict({ env, exec, review });
 }
