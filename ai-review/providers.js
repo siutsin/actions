@@ -1,6 +1,6 @@
 import { isAllowedBotUser, pullRequestSkipReason } from '../lib/review-gate.js';
 import { attributedFindings, summarySeen } from './claude.js';
-import { boundThreads, decide, verdictFor } from './codex.js';
+import { boundThreads, decide, quotaFailure, verdictFor } from './codex.js';
 import { attributedFindings as opencodeFindings, summarySeen as opencodeSummarySeen } from './opencode.js';
 
 // The one result shape every provider returns. state is one of clean,
@@ -12,14 +12,14 @@ export function parseProviders(text) {
   const list = [...new Set((text || '').split(/[\s,]+/).filter(Boolean))];
   if (!list.length) return ['codex'];
   for (const name of list) {
-    if (!['codex', 'claude', 'opencode', 'none'].includes(name)) {
+    if (!['codex', 'claude', 'opencode', 'muse', 'none'].includes(name)) {
       throw new Error(
-        `providers must be a comma-separated list of codex, claude, opencode or none, but it includes ${JSON.stringify(name)}`,
+        `providers must be a comma-separated list of codex, claude, opencode, muse or none, but it includes ${JSON.stringify(name)}`,
       );
     }
   }
   if (list.includes('none')) {
-    if (list.length > 1) throw new Error('providers cannot combine none with codex, claude or opencode');
+    if (list.length > 1) throw new Error('providers cannot combine none with codex, claude, opencode or muse');
     return [];
   }
   return list;
@@ -51,6 +51,7 @@ const codex = {
     if (pr.draft && !reviewDrafts) return 'the PR is a draft';
     return null;
   },
+  quota: ({ comments }, { headSha }) => quotaFailure(comments, CODEX_BOT_LOGIN, headSha),
   round({ comments, threads }, { headSha }) {
     const verdict = verdictFor(comments, CODEX_BOT_LOGIN, headSha);
     const bound = boundThreads(threads, CODEX_BOT_LOGIN, headSha);
@@ -77,7 +78,7 @@ const codex = {
   },
 };
 
-// The full gate protects the Claude and OpenCode tokens and their cost.
+// The full gate protects the hosted-provider tokens and their cost.
 const strictSkipReason = ({ sender, allowedBots, pr, ...prContext }) => {
   if (pr.user.type === 'Bot') return 'the PR author is a bot';
   return sender.type === 'Bot' && !isAllowedBotUser(sender, allowedBots)
@@ -107,5 +108,15 @@ const opencode = {
   round: markedRound('opencode', opencodeFindings, opencodeSummarySeen),
 };
 
+const muse = {
+  requiresToken: true,
+  skipReason: strictSkipReason,
+  round: markedRound(
+    'muse',
+    (threads, headSha) => opencodeFindings(threads, headSha, 'muse'),
+    (comments, windowStart) => opencodeSummarySeen(comments, windowStart, 'muse'),
+  ),
+};
+
 // Register a provider here. Adding one needs no change to aggregation.
-export const PROVIDERS = { codex, claude, opencode };
+export const PROVIDERS = { codex, claude, opencode, muse };

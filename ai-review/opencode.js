@@ -10,19 +10,21 @@ import { botName } from '../lib/review-gate.js';
 // attribution needs the marker and this head. The run window gates only
 // the summary. The author must be a bot. A human account named
 // github-actions is a different account, and its comments must never count.
-export const INLINE_MARKER = '[ai-review-opencode]';
-export const SUMMARY_MARKER = '[ai-review-opencode-summary]';
+export const inlineMarker = (provider) => `[ai-review-${provider}]`;
+export const summaryMarker = (provider) => `[ai-review-${provider}-summary]`;
+export const INLINE_MARKER = inlineMarker('opencode');
+export const SUMMARY_MARKER = summaryMarker('opencode');
 
-// GraphQL review thread nodes whose first comment is a marked OpenCode
-// finding for headSha. The run window does not apply here, as in claude.js.
-export function attributedFindings(threads, headSha) {
+// GraphQL review thread nodes whose first comment is a marked finding for
+// headSha. The run window does not apply here, as in claude.js.
+export function attributedFindings(threads, headSha, provider = 'opencode') {
   const findings = [];
   for (const thread of threads) {
     const first = thread.comments.nodes[0];
     if (!first?.author || thread.isResolved) continue;
     if (first.author.__typename !== 'Bot') continue;
     if (botName(first.author.login) !== 'github-actions') continue;
-    if (!first.body.includes(INLINE_MARKER)) continue;
+    if (!first.body.includes(inlineMarker(provider))) continue;
     if (first.originalCommit?.oid !== headSha) continue;
     findings.push({ path: first.path, line: first.line });
   }
@@ -31,12 +33,12 @@ export function attributedFindings(threads, headSha) {
 
 // True when a marked OpenCode summary comment exists at or after windowStart.
 // REST issue comments as { user, body, createdAt }.
-export function summarySeen(comments, windowStart) {
+export function summarySeen(comments, windowStart, provider = 'opencode') {
   return comments.some(
     (comment) =>
       comment.user?.type === 'Bot' &&
       botName(comment.user.login) === 'github-actions' &&
-      comment.body.includes(SUMMARY_MARKER) &&
+      comment.body.includes(summaryMarker(provider)) &&
       comment.createdAt >= windowStart,
   );
 }
@@ -80,10 +82,10 @@ export function sha256Hex(bytes) {
 }
 
 // Throws unless the bytes match the pinned checksum. Run before extracting.
-export function verifyChecksum(bytes, expected, asset) {
+export function verifyChecksum(bytes, expected, asset, provider = 'opencode') {
   const actual = sha256Hex(bytes);
   if (actual !== expected)
-    throw new Error(`opencode checksum mismatch for ${asset}: expected ${expected}, got ${actual}`);
+    throw new Error(`${provider} checksum mismatch for ${asset}: expected ${expected}, got ${actual}`);
 }
 
 // Downloads, verifies and extracts the pinned tarball into a fresh temp dir.
@@ -130,10 +132,25 @@ export function eventTexts(output) {
     } catch {
       continue;
     }
-    const text = event.part?.text ?? event.text;
+    const text =
+      event.payload_type === 'run.terminal.completed' ? event.payload?.text : (event.part?.text ?? event.text);
     if (typeof text === 'string') texts.push(text);
   }
   return texts;
+}
+
+// OpenCode retries ordinary rate limits and emits provider.rate-limit. Only a
+// terminal Go quota event is exhausted quota, never a bare HTTP 429.
+export function isQuotaFailure(output) {
+  for (const line of (output || '').split('\n')) {
+    try {
+      const event = JSON.parse(line);
+      if (event.type === 'error' && event.error?.type === 'provider.go-limit') return true;
+    } catch {
+      // JSONL can include diagnostics. They carry no quota evidence.
+    }
+  }
+  return false;
 }
 
 // The { summary, findings } review in opencode output. Checks text events from
@@ -193,8 +210,8 @@ const describe = (finding) => `- ${finding?.path}:${finding?.line} ${bodyOf(find
 
 // The summary comment body. Findings that could not be posted inline are
 // listed here, so a bad line or a failed reviews call never loses them silently.
-export function summaryBody(review, valid, invalid, inlinePosted) {
-  const lines = [`${SUMMARY_MARKER} ${review.summary}`];
+export function summaryBody(review, valid, invalid, inlinePosted, provider = 'opencode') {
+  const lines = [`${summaryMarker(provider)} ${review.summary}`];
   if (!inlinePosted && valid.length)
     lines.push('Inline comments could not be posted. The findings are:', ...valid.map(describe));
   if (invalid.length)
@@ -244,13 +261,19 @@ export function runReview({ env, platform, arch, exec, target, cwd = process.cwd
     },
   );
   const review = parseReview(output);
+  postReview({ env, exec, review });
+}
+
+// Shared by the hosted JSON providers. The only provider-specific values are
+// the visible markers, which also attribute the resulting threads and summary.
+export function postReview({ env, exec, review, provider = 'opencode' }) {
   const { valid, invalid } = splitFindings(review.findings);
   let inlinePosted = false;
   if (valid.length) {
     const comments = valid.map((finding) => ({
       path: finding.path,
       line: finding.line,
-      body: `${INLINE_MARKER} ${bodyOf(finding)}`,
+      body: `${inlineMarker(provider)} ${bodyOf(finding)}`,
     }));
     try {
       exec(
@@ -268,10 +291,11 @@ export function runReview({ env, platform, arch, exec, target, cwd = process.cwd
   exec(
     'gh',
     ['api', `repos/${env.GITHUB_REPOSITORY}/issues/${env.PR_NUMBER}/comments`, '--method', 'POST', '--input', '-'],
-    { input: JSON.stringify({ body: summaryBody(review, valid, invalid, inlinePosted) }) },
+    { input: JSON.stringify({ body: summaryBody(review, valid, invalid, inlinePosted, provider) }) },
   );
-  console.log(`OpenCode review finished: ${valid.length} valid finding(s), ${invalid.length} invalid finding(s).`);
+  const label = provider === 'muse' ? 'Muse' : 'OpenCode';
+  console.log(`${label} review finished: ${valid.length} valid finding(s), ${invalid.length} invalid finding(s).`);
   if (invalid.length || (valid.length && !inlinePosted)) {
-    throw new Error('OpenCode found issues that could not be posted as inline review threads.');
+    throw new Error(`${label} found issues that could not be posted as inline review threads.`);
   }
 }

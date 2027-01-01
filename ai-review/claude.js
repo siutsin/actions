@@ -40,3 +40,19 @@ export function summarySeen(comments, windowStart) {
       comment.createdAt >= windowStart,
   );
 }
+
+// claude-code-action writes every SDK message, including on failure. A 429 or
+// rate_limit assistant error alone is transient; only the rejected event is a
+// quota signal, and the caller also requires a failed step.
+export function quotaInExecution(text) {
+  let messages;
+  try {
+    messages = JSON.parse(text);
+  } catch {
+    return false;
+  }
+  return (
+    Array.isArray(messages) &&
+    messages.some((message) => message.type === 'rate_limit_event' && message.rate_limit_info?.status === 'rejected')
+  );
+}

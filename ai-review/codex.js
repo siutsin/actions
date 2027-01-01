@@ -34,6 +34,29 @@ export function verdictFor(comments, botLogin, headSha) {
   return verdict;
 }
 
+const LIMIT_TEXT = [
+  'You have reached your Codex usage limits for code reviews.',
+  'Codex usage limits have been reached for code reviews.',
+  'the paying account has exhausted its Codex allowance',
+];
+
+// Limit comments have no SHA and can predate this action. Bind one to a failed
+// code_review for this head by the summary's update time, never by a bare 429
+// or by the run window. The real Connector examples are two to three seconds
+// apart; one minute leaves margin without joining unrelated reviews.
+export function quotaFailure(comments, botLogin, headSha) {
+  const botComments = comments.filter(
+    (comment) => comment.user?.type === 'Bot' && botName(comment.user.login) === botLogin,
+  );
+  const limits = botComments.filter((comment) => LIMIT_TEXT.some((text) => comment.body.includes(text)));
+  return botComments.some((comment) => {
+    const review = parseState(comment.body)?.code_review;
+    if (review?.commit_sha !== headSha || review.status !== 'failed') return false;
+    const failedAt = Date.parse(comment.updatedAt || comment.createdAt);
+    return limits.some((limit) => Math.abs(Date.parse(limit.createdAt) - failedAt) <= 60_000);
+  });
+}
+
 // Every thread of the bot that belongs to a review of headSha, resolved or
 // not. originalCommit stays fixed when GitHub moves commit to a newer head.
 // Each thread is a GraphQL reviewThreads node. Returns { path, line, isResolved }.

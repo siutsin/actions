@@ -74,6 +74,26 @@ const opencodeSummary = {
   body: '[ai-review-opencode-summary]\nDone',
   created_at: '2026-01-01T00:07:00.000Z',
 };
+const museSummary = {
+  user: { type: 'Bot', login: 'github-actions[bot]' },
+  body: '[ai-review-muse-summary]\nDone',
+  created_at: '2026-01-01T00:07:00.000Z',
+};
+const codexQuotaComments = () => [
+  {
+    user: { type: 'Bot', login: 'chatgpt-codex-connector[bot]' },
+    body: `<!-- codex-review-state:v1 ${JSON.stringify({ code_review: { commit_sha: 'abc123', status: 'failed', has_unresolved_findings: true } })} -->`,
+    created_at: '2026-01-01T00:05:00.000Z',
+    updated_at: '2026-01-01T00:05:02.000Z',
+  },
+  {
+    user: { type: 'Bot', login: 'chatgpt-codex-connector[bot]' },
+    body: 'You have reached your Codex usage limits for code reviews.',
+    created_at: '2026-01-01T00:05:04.000Z',
+  },
+];
+const resultSlot = (provider, state) => ({ provider, state, findings: [], detail: `${provider} ${state}` });
+const primaryResults = (...slots) => JSON.stringify(slots.map(([provider, state]) => resultSlot(provider, state)));
 const opencodeThread = {
   isResolved: false,
   comments: {
@@ -132,6 +152,7 @@ function run(
     files = 'README.md\n',
     failFirstComments = false,
     failAllComments = false,
+    execution = {},
   } = {},
 ) {
   const dir = mkdtempSync(join(tmpdir(), 'ai-review-'));
@@ -153,6 +174,8 @@ function run(
       FAIL_ON_TIMEOUT: 'true',
       WAIT_MINUTES: '0',
       CLAUDE_CODE_OAUTH_TOKEN: '',
+      FALLBACK_PROVIDER: '',
+      META_API_KEY: '',
       OPENCODE_API_KEY: '',
       OPENCODE_STEP_OUTCOME: '',
       WINDOW_START: '2026-01-01T00:00:00.000Z',
@@ -166,9 +189,13 @@ function run(
       if (value === null) delete spawnEnv[key];
       else spawnEnv[key] = value;
     }
+    for (const [key, value] of Object.entries(execution)) {
+      spawnEnv[key] = join(dir, `${key}.json`);
+      writeFileSync(spawnEnv[key], value);
+    }
     const { status, stdout, stderr } = spawnSync(
       process.execPath,
-      [join(import.meta.dirname, 'index.js'), ...(phase === 'check' ? ['check'] : [])],
+      [join(import.meta.dirname, 'index.js'), ...(['check', 'wait'].includes(phase) ? [phase] : [])],
       {
         encoding: 'utf8',
         env: spawnEnv,
@@ -185,6 +212,7 @@ function run(
   }
 }
 const gate = (options) => run('gate', options);
+const wait = (options) => run('wait', options);
 const check = (options) => run('check', options);
 
 test('gate with providers none disables all', () => {
@@ -575,4 +603,312 @@ test('combined codex and opencode pass when both are clean', () => {
     comments: [[[verdictComment(), opencodeSummary]]],
   });
   assert.equal(got.status, 0);
+});
+
+test('gate supports muse and validates fallback_provider', () => {
+  const muse = gate({ env: { AI_REVIEW_PROVIDERS: 'muse', META_API_KEY: 'tok' } });
+  assert.equal(muse.status, 0);
+  assert.match(muse.output, /muse-should-run=true/);
+  assert.match(muse.output, /checkout-should-run=true/);
+  const missing = gate({ env: { AI_REVIEW_PROVIDERS: 'muse' } });
+  assert.match(missing.stdout, /meta_api_key is required/);
+  assert.match(missing.output, /muse-should-run=false/);
+  const fallback = gate({ env: { FALLBACK_PROVIDER: 'muse', META_API_KEY: 'tok' } });
+  assert.match(fallback.output, /fallback-provider=muse/);
+  assert.match(fallback.output, /checkout-should-run=true/);
+  const codex = gate({ env: { FALLBACK_PROVIDER: 'codex' } });
+  assert.match(codex.output, /checkout-should-run=false/);
+  const invalid = gate({ env: { FALLBACK_PROVIDER: 'codex,claude' } });
+  assert.equal(invalid.status, 1);
+  assert.match(invalid.stderr, /fallback_provider must be one of/);
+});
+
+test('wait emits primary results and enables a backup only after quota', () => {
+  const quota = wait({
+    env: { FALLBACK_PROVIDER: 'opencode', OPENCODE_API_KEY: 'tok' },
+    comments: [[codexQuotaComments()]],
+  });
+  assert.equal(quota.status, 0);
+  assert.match(quota.output, /primary-results=.*"state":"quota"/);
+  assert.match(quota.output, /opencode-fallback-should-run=true/);
+  const clean = wait({
+    env: { FALLBACK_PROVIDER: 'opencode', OPENCODE_API_KEY: 'tok' },
+    comments: [[[verdictComment()]]],
+  });
+  assert.match(clean.output, /primary-results=.*"state":"clean"/);
+  assert.doesNotMatch(clean.output, /fallback-should-run=true/);
+  const reused = wait({
+    env: { AI_REVIEW_PROVIDERS: 'codex,opencode', FALLBACK_PROVIDER: 'opencode', OPENCODE_API_KEY: 'tok' },
+    comments: [[[...codexQuotaComments(), opencodeSummary]]],
+  });
+  assert.doesNotMatch(reused.output, /fallback-should-run/);
+  const off = wait({ comments: [[[verdictComment()]]] });
+  assert.match(off.output, /primary-results=.*"state":"clean"/);
+  const codex = wait({
+    env: {
+      AI_REVIEW_PROVIDERS: 'opencode',
+      FALLBACK_PROVIDER: 'codex',
+      OPENCODE_API_KEY: 'tok',
+      OPENCODE_STEP_OUTCOME: 'failure',
+      OPENCODE_QUOTA: 'true',
+    },
+  });
+  assert.match(codex.output, /codex-fallback-should-run=false/);
+});
+
+test('wait does not run a skipped or keyless backup', () => {
+  const skipped = wait({
+    env: { FALLBACK_PROVIDER: 'opencode', OPENCODE_API_KEY: 'tok' },
+    event: prEvent({ author_association: 'COLLABORATOR' }),
+    comments: [[codexQuotaComments()]],
+  });
+  assert.match(skipped.output, /opencode-fallback-should-run=false/);
+  const keyless = wait({ env: { FALLBACK_PROVIDER: 'muse' }, comments: [[codexQuotaComments()]] });
+  assert.match(keyless.output, /muse-fallback-should-run=false/);
+  const otherEvent = wait({ env: { GITHUB_EVENT_NAME: 'push' }, event: { sender: user } });
+  assert.equal(otherEvent.status, 0);
+  assert.equal(otherEvent.output, '');
+});
+
+test('a clean new backup replaces a codex quota result', () => {
+  const got = check({
+    env: {
+      FALLBACK_PROVIDER: 'opencode',
+      OPENCODE_API_KEY: 'tok',
+      PRIMARY_RESULTS: primaryResults(['codex', 'quota']),
+    },
+    comments: [[[opencodeSummary]]],
+  });
+  assert.equal(got.status, 0);
+  assert.match(got.stdout, /AI review passed/);
+});
+
+test('a backup with findings keeps its verdict', () => {
+  const got = check({
+    env: {
+      FALLBACK_PROVIDER: 'opencode',
+      OPENCODE_API_KEY: 'tok',
+      PRIMARY_RESULTS: primaryResults(['codex', 'quota']),
+    },
+    comments: [[[opencodeSummary]]],
+    threads: [pageWith([opencodeThread])],
+  });
+  assert.equal(got.status, 1);
+  assert.match(got.stdout, /Unresolved opencode finding/);
+});
+
+test('a backup already in providers is reused without another run', () => {
+  const got = check({
+    env: { AI_REVIEW_PROVIDERS: 'codex,opencode', FALLBACK_PROVIDER: 'opencode', OPENCODE_API_KEY: 'tok' },
+    comments: [[[...codexQuotaComments(), opencodeSummary]]],
+  });
+  assert.equal(got.status, 0);
+});
+
+test('a reused backup that also exhausted quota fails both slots closed', () => {
+  const got = check({
+    env: {
+      AI_REVIEW_PROVIDERS: 'codex,opencode',
+      FALLBACK_PROVIDER: 'opencode',
+      OPENCODE_API_KEY: 'tok',
+      OPENCODE_STEP_OUTCOME: 'failure',
+      OPENCODE_QUOTA: 'true',
+    },
+    comments: [[codexQuotaComments()]],
+  });
+  assert.equal(got.status, 1);
+  assert.match(got.stdout, /codex quota exhausted; fallback opencode also exhausted its quota/);
+});
+
+test('a skipped or keyless backup fails closed and names both providers', () => {
+  const skipped = check({
+    env: {
+      FALLBACK_PROVIDER: 'opencode',
+      OPENCODE_API_KEY: 'tok',
+      PRIMARY_RESULTS: primaryResults(['codex', 'quota']),
+    },
+    event: prEvent({ author_association: 'COLLABORATOR' }),
+  });
+  assert.equal(skipped.status, 1);
+  assert.match(skipped.stdout, /codex.*opencode.*skipped/);
+  const keyless = check({
+    env: { FALLBACK_PROVIDER: 'muse', PRIMARY_RESULTS: primaryResults(['codex', 'quota']) },
+  });
+  assert.equal(keyless.status, 1);
+  assert.match(keyless.stdout, /codex.*muse.*meta_api_key/);
+});
+
+test('a backup quota failure or ordinary error never starts another fallback', () => {
+  for (const quota of ['true', '']) {
+    const got = check({
+      env: {
+        FALLBACK_PROVIDER: 'opencode',
+        OPENCODE_API_KEY: 'tok',
+        OPENCODE_FALLBACK_STEP_OUTCOME: 'failure',
+        OPENCODE_FALLBACK_QUOTA: quota,
+        PRIMARY_RESULTS: primaryResults(['codex', 'quota']),
+      },
+    });
+    assert.equal(got.status, 1);
+    assert.match(got.stdout, /codex quota exhausted; fallback opencode/);
+  }
+});
+
+test('a backup timeout follows fail_on_timeout and names both providers', () => {
+  const got = check({
+    env: {
+      FAIL_ON_TIMEOUT: 'false',
+      FALLBACK_PROVIDER: 'opencode',
+      OPENCODE_API_KEY: 'tok',
+      PRIMARY_RESULTS: primaryResults(['codex', 'quota']),
+    },
+  });
+  assert.equal(got.status, 0);
+  assert.match(got.stdout, /::warning::codex quota exhausted; fallback opencode: OpenCode review did not finish/);
+});
+
+test('ordinary errors, findings and timeouts never fall back', () => {
+  const failure = check({
+    env: {
+      AI_REVIEW_PROVIDERS: 'opencode',
+      FALLBACK_PROVIDER: 'muse',
+      META_API_KEY: 'tok',
+      OPENCODE_API_KEY: 'tok',
+      OPENCODE_STEP_OUTCOME: 'failure',
+    },
+  });
+  assert.equal(failure.status, 1);
+  assert.match(failure.stdout, /OpenCode step failed/);
+  const findings = check({
+    env: { FALLBACK_PROVIDER: 'opencode', OPENCODE_API_KEY: 'tok' },
+    comments: [[[verdictComment('abc123', true), opencodeSummary]]],
+    threads: [pageWith([codexThread])],
+  });
+  assert.equal(findings.status, 1);
+  assert.match(findings.stdout, /Unresolved codex finding/);
+  const timeout = check({
+    env: { FAIL_ON_TIMEOUT: 'false', FALLBACK_PROVIDER: 'opencode', OPENCODE_API_KEY: 'tok' },
+  });
+  assert.equal(timeout.status, 0);
+  assert.match(timeout.stdout, /Codex review did not arrive/);
+});
+
+test('claude quota requires a failed step and a readable rejected event', () => {
+  const execution = JSON.stringify([{ type: 'rate_limit_event', rate_limit_info: { status: 'rejected' } }]);
+  const got = check({
+    env: {
+      AI_REVIEW_PROVIDERS: 'claude',
+      CLAUDE_CODE_OAUTH_TOKEN: 'tok',
+      CLAUDE_STEP_OUTCOME: 'failure',
+      FALLBACK_PROVIDER: 'opencode',
+      OPENCODE_API_KEY: 'tok',
+    },
+    execution: { CLAUDE_EXECUTION_FILE: execution },
+    comments: [[[opencodeSummary]]],
+  });
+  assert.equal(got.status, 0);
+  for (const path of [null, '/does/not/exist']) {
+    const failed = check({
+      env: {
+        AI_REVIEW_PROVIDERS: 'claude',
+        CLAUDE_CODE_OAUTH_TOKEN: 'tok',
+        CLAUDE_EXECUTION_FILE: path,
+        CLAUDE_STEP_OUTCOME: 'failure',
+        FALLBACK_PROVIDER: 'opencode',
+        OPENCODE_API_KEY: 'tok',
+      },
+    });
+    assert.equal(failed.status, 1);
+    assert.match(failed.stdout, /Claude step failed before its marked summary arrived/);
+  }
+});
+
+test('opencode and muse quota signals can use a clean backup', () => {
+  const opencode = check({
+    env: {
+      AI_REVIEW_PROVIDERS: 'opencode',
+      FALLBACK_PROVIDER: 'muse',
+      META_API_KEY: 'tok',
+      OPENCODE_API_KEY: 'tok',
+      OPENCODE_STEP_OUTCOME: 'failure',
+      OPENCODE_QUOTA: 'true',
+    },
+    comments: [[[museSummary]]],
+  });
+  assert.equal(opencode.status, 0);
+  const muse = check({
+    env: {
+      AI_REVIEW_PROVIDERS: 'muse',
+      FALLBACK_PROVIDER: 'opencode',
+      META_API_KEY: 'tok',
+      MUSE_STEP_OUTCOME: 'failure',
+      MUSE_QUOTA: 'true',
+      OPENCODE_API_KEY: 'tok',
+    },
+    comments: [[[opencodeSummary]]],
+  });
+  assert.equal(muse.status, 0);
+  const failure = check({
+    env: {
+      AI_REVIEW_PROVIDERS: 'muse',
+      FALLBACK_PROVIDER: 'opencode',
+      META_API_KEY: 'tok',
+      MUSE_STEP_OUTCOME: 'failure',
+      OPENCODE_API_KEY: 'tok',
+    },
+  });
+  assert.equal(failure.status, 1);
+  assert.match(failure.stdout, /Muse step failed/);
+});
+
+test('codex can be a clean or quota-failed backup', () => {
+  const clean = check({
+    env: {
+      AI_REVIEW_PROVIDERS: 'opencode',
+      FALLBACK_PROVIDER: 'codex',
+      OPENCODE_API_KEY: 'tok',
+      OPENCODE_STEP_OUTCOME: 'failure',
+      OPENCODE_QUOTA: 'true',
+    },
+    comments: [[[verdictComment()]]],
+  });
+  assert.equal(clean.status, 0);
+  const quota = check({
+    env: {
+      AI_REVIEW_PROVIDERS: 'opencode',
+      FALLBACK_PROVIDER: 'codex',
+      OPENCODE_API_KEY: 'tok',
+      OPENCODE_STEP_OUTCOME: 'failure',
+      OPENCODE_QUOTA: 'true',
+    },
+    comments: [[codexQuotaComments()]],
+  });
+  assert.equal(quota.status, 1);
+  assert.match(quota.stdout, /opencode quota exhausted; fallback codex also exhausted its quota/);
+});
+
+test('multiple quota primaries share one backup result', () => {
+  const got = check({
+    env: {
+      FALLBACK_PROVIDER: 'opencode',
+      OPENCODE_API_KEY: 'tok',
+      PRIMARY_RESULTS: primaryResults(['codex', 'quota'], ['claude', 'quota']),
+    },
+    comments: [[[opencodeSummary]]],
+  });
+  assert.equal(got.status, 0);
+});
+
+test('muse participates in the normal clean, missing-key and timeout results', () => {
+  const clean = check({
+    env: { AI_REVIEW_PROVIDERS: 'muse', META_API_KEY: 'tok' },
+    comments: [[[museSummary]]],
+  });
+  assert.equal(clean.status, 0);
+  const missing = check({ env: { AI_REVIEW_PROVIDERS: 'muse' } });
+  assert.equal(missing.status, 1);
+  assert.match(missing.stdout, /meta_api_key is required/);
+  const timeout = check({ env: { AI_REVIEW_PROVIDERS: 'muse', META_API_KEY: 'tok' } });
+  assert.equal(timeout.status, 1);
+  assert.match(timeout.stdout, /Muse review did not finish/);
 });

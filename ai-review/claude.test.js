@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { attributedFindings, summarySeen } from './claude.js';
+import { attributedFindings, quotaInExecution, summarySeen } from './claude.js';
 
 const head = 'abc123';
 const windowStart = '2026-01-01T00:00:00.000Z';
@@ -90,4 +90,23 @@ test('a summary by another author does not count', () => {
 });
 test('no comments means no summary', () => {
   assert.equal(summarySeen([], windowStart), false);
+});
+
+test('claude quota accepts only a rejected rate-limit event', () => {
+  assert.equal(
+    quotaInExecution(
+      JSON.stringify([
+        { type: 'assistant', error: 'rate_limit', api_error_status: 429 },
+        { type: 'rate_limit_event', rate_limit_info: { status: 'rejected' } },
+      ]),
+    ),
+    true,
+  );
+  assert.equal(quotaInExecution(JSON.stringify([{ type: 'rate_limit_event', rate_limit_info: {} }])), false);
+  assert.equal(
+    quotaInExecution(JSON.stringify([{ type: 'assistant', error: 'rate_limit', api_error_status: 429 }])),
+    false,
+  );
+  assert.equal(quotaInExecution(JSON.stringify({ type: 'rate_limit_event' })), false);
+  assert.equal(quotaInExecution('not json'), false);
 });
