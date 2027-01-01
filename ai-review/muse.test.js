@@ -243,7 +243,12 @@ test(
     assert.equal(inner[inner.indexOf('--max-model-steps') + 1], '12');
     assert.equal(inner[inner.indexOf('--prompt-file') + 1], '/prompt/prompt.txt');
     assert.equal(inner[inner.indexOf('--output-schema') + 1], '/prompt/schema.json');
-    assert.equal(inner[inner.indexOf('--model') + 1], 'muse-spark-1.3');
+    assert.deepEqual(inner.slice(inner.indexOf('--model'), inner.indexOf('--model') + 4), [
+      '--model',
+      'muse-ember-1.1',
+      '--reasoning-effort',
+      'max',
+    ]);
     assert.equal(run.options.input, 'dummy-key\n');
     assert.equal(run.options.timeout, 60_000);
     assert.equal(run.options.killSignal, 'SIGKILL');
@@ -289,7 +294,7 @@ test(
     const inner = museArgs(dockerRun(calls));
     assert.equal(inner[inner.indexOf('--model') + 1], 'other-model');
     assert.equal(inner.includes('--max-model-steps'), false);
-    assert.equal(dockerRun(calls).options.timeout, 900_000);
+    assert.equal(dockerRun(calls).options.timeout, 1_800_000);
     assert.equal(dockerRun(calls).options.killSignal, 'SIGKILL');
     assert.equal(JSON.parse(MUSE_OUTPUT_SCHEMA).additionalProperties, false);
     assert.equal(apiCall(calls, '/pulls/'), undefined);
@@ -333,6 +338,24 @@ test(
     }
   }),
 );
+
+for (const [name, value, model, effort] of [
+  ['unset', undefined, 'muse-ember-1.1', 'max'],
+  ['empty', '', 'muse-ember-1.1', 'max'],
+  ['explicit Ember 1.1', 'muse-ember-1.1', 'muse-ember-1.1', 'max'],
+  ['explicit Spark 1.3', 'muse-spark-1.3', 'muse-spark-1.3', undefined],
+]) {
+  test(
+    `muse model and effort arguments: ${name}`,
+    inTemp((temp) => {
+      const { calls, exec } = fakeExec();
+      runReview({ env: env(temp, { MUSE_MODEL: value }), platform: 'linux', arch: 'x64', exec, target, cwd: temp });
+      const inner = museArgs(dockerRun(calls));
+      assert.equal(inner[inner.indexOf('--model') + 1], model);
+      assert.deepEqual(flagValues(inner, '--reasoning-effort'), effort ? [effort] : []);
+    }),
+  );
+}
 
 test('muse validates its key and timeout before running anything', () => {
   const missing = fakeExec();

@@ -169,13 +169,13 @@ Muse runs only on explicit opt-in as a primary or after a quota failure as the s
           meta_api_key: ${{ secrets.META_API_KEY }}
 ```
 
-The `muse_model` input defaults to `muse-spark-1.3`. Muse supports only Linux x64 and arm64 here. The action downloads Muse `1.5.5-R11585.1` from Meta and verifies its pinned SHA-256 before execution. It removes workspace symlinks, disables write, shell, and web tools, and never enables `--yolo` or `--trust-workspace`. The prompt tells Muse to read `AGENTS.md` because an untrusted workspace does not load it automatically.
+The `muse_model` input defaults to `muse-ember-1.1`, which runs at max reasoning effort. An explicit `muse_model` overrides the model, and the action passes no effort argument unless the model is `muse-ember-1.1`. Muse supports only Linux x64 and arm64 here. The action downloads Muse `1.5.5-R11585.1` from Meta and verifies its pinned SHA-256 before execution. It removes workspace symlinks, disables write, shell, and web tools, and never enables `--yolo` or `--trust-workspace`. The prompt tells Muse to read `AGENTS.md` because an untrusted workspace does not load it automatically.
 
 Muse runs only inside a pinned `debian:trixie-slim` container (`docker run --rm -i` with `--cap-drop ALL`, `--security-opt no-new-privileges:true`, and `--user 1000:1000`). Only five read-only mounts are attached: the pinned Muse binary, the workspace at `/workspace`, an empty directory shadowing `/workspace/.git` so checkout credentials and git history are unreadable, the prompt and schema directory, and the host CA bundle. The container environment carries no secrets: the Meta API key goes only on stdin to `--api-key-stdin`, and GitHub tokens stay on the host where `gh` posts the review. There is no unconfined fallback; if Docker cannot start the container, the Muse step fails.
 
 The container keeps default network egress so Muse can reach the Meta API. Confinement stops local host file and process reads, but it does not stop Muse from sending workspace content it read to Meta.
 
-`muse_timeout_minutes` defaults to 15 and stops the Muse run and removes its container at that limit, independently of `wait_minutes` and the job timeout. `max_turns` sets Muse's `--max-model-steps`; empty omits that limit. Raise the job timeout for the Muse process, download, and subsequent primary or backup polling.
+`muse_timeout_minutes` defaults to 30 and stops the Muse run and removes its container at that limit, independently of `wait_minutes` and the job timeout. `max_turns` sets Muse's `--max-model-steps`; empty omits that limit. The job `timeout-minutes` must cover the Muse process at this default, the download, and any subsequent primary or backup polling. Raise the job `timeout-minutes` when `muse` is enabled, for example to 40 for `providers: muse`, and higher with other providers or a fallback. If you raise the Muse limit or the waits, raise the job timeout to match.
 
 Muse posts as `github-actions[bot]` with `[ai-review-muse]` inline markers and `[ai-review-muse-summary]` on its summary. Attribution, head binding, invalid findings, and unresolved-thread rules are the same as for OpenCode.
 
@@ -203,8 +203,8 @@ Before you turn it on, a repository admin must enable **Settings** → **Actions
 | `opencode_api_key`        | Empty                       | OpenCode API key. Required when OpenCode is enabled or needed as backup                                    |
 | `opencode_model`          | `opencode-go/kimi-k3.1-pro` | OpenCode model                                                                                             |
 | `meta_api_key`            | Empty                       | Meta API key. Required when Muse is enabled or needed as backup                                            |
-| `muse_model`              | `muse-spark-1.3`            | Muse model                                                                                                 |
-| `muse_timeout_minutes`    | `15`                        | Maximum minutes for one Muse process, separate from polling and the job timeout                            |
+| `muse_model`              | `muse-ember-1.1`            | Muse model. The default runs at max reasoning effort                                                       |
+| `muse_timeout_minutes`    | `30`                        | Maximum minutes for one Muse process, separate from polling and the job timeout                            |
 | `muse_review_verdict`     | `false`                     | Set to `true` to let Muse approve or request changes. Needs a repository setting, see Muse prerequisites   |
 | `wait_minutes`            | `15`                        | Minutes to wait for each primary or backup result                                                          |
 | `fail_on_timeout`         | `true`                      | Set to `false` to pass a timeout alone with a warning. Findings and errors still fail                      |

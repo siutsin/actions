@@ -21,11 +21,11 @@ inputs:
     description: Meta API key. Required only when muse is enabled or selected as fallback.
     default: ""
   muse_model:
-    description: Muse model.
-    default: muse-spark-1.3
+    description: Muse model. muse-ember-1.1, the default, runs at max reasoning effort.
+    default: muse-ember-1.1
   muse_timeout_minutes:
     description: Maximum minutes for one Muse process, independently of the job and polling timeouts.
-    default: "15"
+    default: "30"
   muse_review_verdict:
     description: Set to true to let muse approve or request changes on the reviewed head. Approval needs a repository setting, see the README.
     default: "false"
