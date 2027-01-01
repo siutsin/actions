@@ -187,7 +187,9 @@ Before you turn it on, a repository admin must enable **Settings** → **Actions
 
 - Muse requests changes when the run has valid findings or the head has unresolved Muse threads. It approves when there are no findings and no such threads.
 - A verdict is bound to the exact reviewed head SHA. Muse sends none when the PR head moved, the PR is a draft, or the review failed.
-- Muse sends no verdict, neither approval nor request for changes, when the root `AGENTS.md` differs between the base and head commits. The review prompt follows that file, so a PR must not steer its own verdict by editing it. The check result still applies.
+- Muse sends no verdict, neither approval nor request for changes, when the root `AGENTS.md` differs between the merge base and the head commit. The review prompt follows that file, so a PR must not steer its own verdict by editing it. The check result still applies.
+- That guard covers only changes to the root `AGENTS.md`. Muse also reads the diff and the checked-out PR files, including files that `AGENTS.md` references and code comments, so PR content can still steer a verdict.
+- Do not make a Muse verdict the only required approval, especially when `allowed_roles` includes more than `OWNER`. The `ai-review` check and human review remain the governing signals.
 - All workflows share the `github-actions[bot]` identity. Its request for changes stays until that identity approves or a person dismisses it.
 - A later push does not dismiss an approval unless the repository dismisses stale approvals.
 
