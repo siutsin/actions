@@ -26,7 +26,16 @@ const target = { asset: 'muse-x86-linux', sha256: sha256Hex('fake-binary') };
 const review = { summary: 'One bug', findings: [{ path: 'a.js', line: 2, body: 'Bug' }] };
 const output = `${JSON.stringify({ payload_type: 'run.terminal.completed', payload: { text: JSON.stringify(review) } })}\n`;
 
-function fakeExec({ bytes = 'fake-binary', text = output, failRun = false, failRm = false } = {}) {
+function fakeExec({
+  bytes = 'fake-binary',
+  text = output,
+  failRun = false,
+  failRm = false,
+  threads = [],
+  head = 'abc',
+  draft = false,
+  fail,
+} = {}) {
   const calls = [];
   const exec = (file, args, options = {}) => {
     calls.push({ file, args, options });
@@ -43,7 +52,27 @@ function fakeExec({ bytes = 'fake-binary', text = output, failRun = false, failR
       return '';
     }
     if (file === 'gh' && args[0] === 'pr') return 'the diff';
-    if (file === 'gh') return '{}';
+    if (file === 'gh') {
+      const path = args[1];
+      const body = options.input ? JSON.parse(options.input) : {};
+      const step =
+        path === 'graphql'
+          ? 'threads'
+          : path.includes('/issues/')
+            ? 'summary'
+            : path.endsWith('/reviews')
+              ? body.event === 'COMMENT'
+                ? 'inline'
+                : 'verdict'
+              : 'head';
+      if (step === fail) throw new Error(`gh ${step} failed`);
+      if (step === 'head') return JSON.stringify({ head: { sha: head }, draft });
+      if (step === 'threads') {
+        const reviewThreads = { pageInfo: { hasNextPage: false }, nodes: threads };
+        return JSON.stringify({ data: { repository: { pullRequest: { reviewThreads } } } });
+      }
+      return '{}';
+    }
     return text;
   };
   return { calls, exec };
@@ -313,3 +342,116 @@ test('muse validates its key and timeout before running anything', () => {
     assert.equal(invalid.calls.length, 0);
   }
 });
+
+const completed = (findings) =>
+  `${JSON.stringify({ payload_type: 'run.terminal.completed', payload: { text: JSON.stringify({ summary: 's', findings }) } })}\n`;
+const thread = ({ resolved = false, oid = 'abc', type = 'Bot' } = {}) => ({
+  isResolved: resolved,
+  comments: {
+    nodes: [
+      {
+        author: { __typename: type, login: 'github-actions' },
+        body: '[ai-review-muse] Bug',
+        path: 'a.js',
+        line: 2,
+        originalCommit: { oid },
+      },
+    ],
+  },
+});
+const valid = { path: 'a.js', line: 2, body: 'Bug' };
+const invalid = { path: 'a.js', line: 0, body: 'Bad line' };
+const clean = completed([]);
+const dirty = completed([valid]);
+const ignored = [thread({ resolved: true }), thread({ oid: 'old' }), thread({ type: 'User' })];
+
+const verdictCases = [
+  { name: 'clean exact head', fake: { text: clean }, event: 'APPROVE' },
+  { name: 'resolved, old-head and human threads', fake: { text: clean, threads: ignored }, event: 'APPROVE' },
+  { name: 'valid findings', fake: { text: dirty }, event: 'REQUEST_CHANGES' },
+  { name: 'clean run, open muse thread', fake: { text: clean, threads: [thread()] }, event: 'REQUEST_CHANGES' },
+  {
+    name: 'inline POST fails',
+    fake: { text: dirty, fail: 'inline' },
+    event: 'REQUEST_CHANGES',
+    error: /inline review/,
+  },
+  {
+    name: 'valid and invalid findings',
+    fake: { text: completed([valid, invalid]) },
+    event: 'REQUEST_CHANGES',
+    error: /inline review/,
+  },
+  {
+    name: 'summary POST fails, valid findings',
+    fake: { text: dirty, fail: 'summary' },
+    event: 'REQUEST_CHANGES',
+    error: /gh summary failed/,
+  },
+  { name: 'invalid findings only', fake: { text: completed([invalid]) }, error: /inline review/ },
+  { name: 'quota or Docker error', fake: { failRun: true }, error: /docker run/ },
+  { name: 'bad output', fake: { text: 'nonsense' }, error: /valid review JSON/ },
+  { name: 'thread read fails', fake: { text: clean, fail: 'threads' }, error: /gh threads failed/ },
+  { name: 'head read fails', fake: { text: clean, fail: 'head' }, error: /gh head failed/ },
+  { name: 'summary POST fails, clean', fake: { text: clean, fail: 'summary' }, error: /gh summary failed/ },
+  { name: 'head moved, clean', fake: { text: clean, head: 'new' } },
+  { name: 'head moved, findings', fake: { text: dirty, head: 'new' } },
+  { name: 'draft, clean', fake: { text: clean, draft: true } },
+  { name: 'draft, findings', fake: { text: dirty, draft: true } },
+  {
+    name: 'verdict POST fails',
+    fake: { text: clean, fail: 'verdict' },
+    event: 'APPROVE',
+    error: /gh verdict failed/,
+  },
+];
+const verdictPosts = (calls) =>
+  calls
+    .filter((call) => call.args[1]?.endsWith('/pulls/7/reviews'))
+    .map((call) => JSON.parse(call.options.input))
+    .filter((body) => body.event !== 'COMMENT');
+
+for (const { name, fake, event, error } of verdictCases) {
+  test(
+    `muse verdict: ${name}`,
+    inTemp((temp) => {
+      const { calls, exec } = fakeExec(fake);
+      const run = () =>
+        runReview({
+          env: env(temp, { MUSE_REVIEW_VERDICT: 'true' }),
+          platform: 'linux',
+          arch: 'x64',
+          exec,
+          target,
+          cwd: temp,
+        });
+      if (error) assert.throws(run, error);
+      else run();
+      assert.deepEqual(
+        verdictPosts(calls).map((body) => [body.event, body.commit_id, Boolean(body.body)]),
+        event ? [[event, 'abc', true]] : [],
+      );
+    }),
+  );
+}
+
+test(
+  'muse verdict is off unless the input is exactly true',
+  inTemp((temp) => {
+    for (const value of [undefined, 'false', 'TRUE']) {
+      const { calls, exec } = fakeExec({ text: clean });
+      runReview({
+        env: env(temp, { MUSE_REVIEW_VERDICT: value }),
+        platform: 'linux',
+        arch: 'x64',
+        exec,
+        target,
+        cwd: temp,
+      });
+      assert.deepEqual(
+        calls.filter((call) => call.file === 'gh').map((call) => call.args[1]),
+        ['diff', 'repos/me/repo/issues/7/comments'],
+      );
+    }
+  }),
+);

@@ -4,6 +4,7 @@ import { changedFiles, parseBots, parseRoles, reporting } from '../lib/review-ga
 import { quotaInExecution } from './claude.js';
 import { fallbackResult, parseFallbackProvider } from './fallback.js';
 import { aggregate, makeResult, PROVIDERS, parseProviders } from './providers.js';
+import { fetchThreads } from './threads.js';
 
 const { env } = process;
 const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
@@ -144,7 +145,7 @@ function initialResult(name, ctx, fallbackRun = false) {
     return makeResult(name, 'error', [], `${name} fallback did not run.`);
   if (env[`${prefix}_STEP_OUTCOME`] === 'failure') {
     if ((fallback || fallbackRun) && stepQuota(name, fallbackRun)) {
-      const findings = PROVIDERS[name].findings(fetchThreads(), pr.head.sha);
+      const findings = PROVIDERS[name].findings(readThreads(), pr.head.sha);
       if (findings.length) return makeResult(name, 'findings', findings);
       return makeResult(name, 'quota', [], `${name} quota exhausted`);
     }
@@ -161,7 +162,9 @@ function initialResult(name, ctx, fallbackRun = false) {
   return makeResult(name, 'pending');
 }
 
-const ghJson = (args) => JSON.parse(execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
+const gh = (file, args) => execFileSync(file, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+const ghJson = (args) => JSON.parse(gh('gh', args));
+const readThreads = () => fetchThreads(gh, env.GITHUB_REPOSITORY, pr.number);
 
 function fetchComments() {
   const comments = [];
@@ -181,34 +184,6 @@ function fetchComments() {
     );
     if (batch.length < 100) return comments;
     page++;
-  }
-}
-
-const QUERY =
-  'query($owner:String!,$name:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100,after:$cursor){pageInfo{hasNextPage endCursor}nodes{isResolved comments(first:1){nodes{author{__typename login} body path line createdAt originalCommit{oid}}}}}}}}';
-
-function fetchThreads() {
-  const [owner, name] = env.GITHUB_REPOSITORY.split('/');
-  const threads = [];
-  let cursor = null;
-  for (;;) {
-    const args = [
-      'api',
-      'graphql',
-      '-f',
-      `query=${QUERY}`,
-      '-F',
-      `owner=${owner}`,
-      '-F',
-      `name=${name}`,
-      '-F',
-      `number=${pr.number}`,
-    ];
-    if (cursor) args.push('-f', `cursor=${cursor}`);
-    const connection = ghJson(args).data.repository.pullRequest.reviewThreads;
-    threads.push(...connection.nodes);
-    if (!connection.pageInfo.hasNextPage) return threads;
-    cursor = connection.pageInfo.endCursor;
   }
 }
 
@@ -240,7 +215,7 @@ function poll(results, detectQuota) {
     let data = null;
     let lastReadOk = true;
     try {
-      data = { comments: fetchComments(), threads: fetchThreads() };
+      data = { comments: fetchComments(), threads: readThreads() };
     } catch (error) {
       lastReadOk = false;
       // One failed API call must not end a wait of up to wait_minutes.
