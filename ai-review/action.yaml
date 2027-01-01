@@ -25,7 +25,7 @@ inputs:
     default: muse-ember-1.1
   muse_timeout_minutes:
     description: Maximum minutes for one Muse process, independently of the job and polling timeouts.
-    default: "15"
+    default: "30"
   muse_review_verdict:
     description: Set to true to let muse approve or request changes on the reviewed head. Approval needs a repository setting, see the README.
     default: "false"

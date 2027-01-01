@@ -147,7 +147,7 @@ function submitVerdict({ env, exec, review }) {
 
 export function runReview({ env, platform, arch, exec, target, cwd = process.cwd() }) {
   if (!env.META_API_KEY) throw new Error('META_API_KEY is required to run the muse provider');
-  const timeoutMinutes = Number(env.MUSE_TIMEOUT_MINUTES || 15);
+  const timeoutMinutes = Number(env.MUSE_TIMEOUT_MINUTES || 30);
   if (!Number.isFinite(timeoutMinutes) || timeoutMinutes <= 0) {
     throw new Error('MUSE_TIMEOUT_MINUTES must be a positive number');
   }

@@ -175,7 +175,7 @@ Muse runs only inside a pinned `debian:trixie-slim` container (`docker run --rm 
 
 The container keeps default network egress so Muse can reach the Meta API. Confinement stops local host file and process reads, but it does not stop Muse from sending workspace content it read to Meta.
 
-`muse_timeout_minutes` defaults to 15 and stops the Muse run and removes its container at that limit, independently of `wait_minutes` and the job timeout. `max_turns` sets Muse's `--max-model-steps`; empty omits that limit. Raise the job timeout for the Muse process, download, and subsequent primary or backup polling.
+`muse_timeout_minutes` defaults to 30 and stops the Muse run and removes its container at that limit, independently of `wait_minutes` and the job timeout. `max_turns` sets Muse's `--max-model-steps`; empty omits that limit. The job `timeout-minutes` must cover the Muse process at this default, the download, and any subsequent primary or backup polling. If you raise the Muse limit or the waits, raise the job timeout to match.
 
 Muse posts as `github-actions[bot]` with `[ai-review-muse]` inline markers and `[ai-review-muse-summary]` on its summary. Attribution, head binding, invalid findings, and unresolved-thread rules are the same as for OpenCode.
 
@@ -204,7 +204,7 @@ Before you turn it on, a repository admin must enable **Settings** → **Actions
 | `opencode_model`          | `opencode-go/kimi-k3.1-pro` | OpenCode model                                                                                             |
 | `meta_api_key`            | Empty                       | Meta API key. Required when Muse is enabled or needed as backup                                            |
 | `muse_model`              | `muse-ember-1.1`            | Muse model. The default runs at max reasoning effort                                                       |
-| `muse_timeout_minutes`    | `15`                        | Maximum minutes for one Muse process, separate from polling and the job timeout                            |
+| `muse_timeout_minutes`    | `30`                        | Maximum minutes for one Muse process, separate from polling and the job timeout                            |
 | `muse_review_verdict`     | `false`                     | Set to `true` to let Muse approve or request changes. Needs a repository setting, see Muse prerequisites   |
 | `wait_minutes`            | `15`                        | Minutes to wait for each primary or backup result                                                          |
 | `fail_on_timeout`         | `true`                      | Set to `false` to pass a timeout alone with a warning. Findings and errors still fail                      |

@@ -294,7 +294,7 @@ test(
     const inner = museArgs(dockerRun(calls));
     assert.equal(inner[inner.indexOf('--model') + 1], 'other-model');
     assert.equal(inner.includes('--max-model-steps'), false);
-    assert.equal(dockerRun(calls).options.timeout, 900_000);
+    assert.equal(dockerRun(calls).options.timeout, 1_800_000);
     assert.equal(dockerRun(calls).options.killSignal, 'SIGKILL');
     assert.equal(JSON.parse(MUSE_OUTPUT_SCHEMA).additionalProperties, false);
     assert.equal(apiCall(calls, '/pulls/'), undefined);
