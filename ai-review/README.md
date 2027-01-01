@@ -55,7 +55,7 @@ Only an exhausted quota replaces a primary slot with the backup result. Findings
 - **OpenCode:** a terminal JSON event with `error.type: provider.go-limit`. Ordinary `provider.rate-limit` retries do not count.
 - **Muse:** a lifecycle facet with `error_kind: tier_limit`, or a terminal 402 labelled `billing_error`. `rate_limited`, 401, and 5xx do not count.
 
-The backup runs at most once, after a primary quota failure. If it is already in `providers`, its result is reused and it does not run again. Multiple quota-failed primaries share that one result. A backup that also exhausts quota, is skipped by its own gate or missing key, or has another error fails closed with a message naming both providers. Backup findings still fail. A backup timeout follows the normal `fail_on_timeout` rule. No second fallback is attempted.
+The backup runs at most once, after a primary quota failure. If it is already in `providers`, its result is reused and it does not run again. Multiple quota-failed primaries share that one result. A backup that also exhausts quota, is skipped by its own gate or missing key, did not run, or has another error fails closed with a message naming both providers, even when `fail_on_timeout` is `false`. Backup findings still fail. A backup that ran but sent no summary by the deadline stays a timeout and follows the normal `fail_on_timeout` rule. No second fallback is attempted.
 
 The existing aggregation rule is unchanged: after those substitutions, every slot must be clean or resolved, subject to the same timeout rule. The action still sets the single `ai-review` check once. Selecting Codex as backup does not trigger the Connector; it starts polling after the quota failure, so the Codex prerequisites must already be configured. Claude uses a second Claude Code run only when selected as backup and not already enabled.
 
@@ -169,11 +169,13 @@ Muse runs only on explicit opt-in as a primary or after a quota failure as the s
           meta_api_key: ${{ secrets.META_API_KEY }}
 ```
 
-The `muse_model` input defaults to `muse-spark-1.1`. Muse supports only Linux x64 and arm64 here. The action downloads Muse `1.5.5-R11585.1` from Meta and verifies its pinned SHA-256 before execution. It removes workspace symlinks, strips API keys and GitHub tokens from the Muse process environment, uses a fresh `HOME`, and passes the Meta key only through `--api-key-stdin`. Write, shell, and web tools are disabled. The action never enables `--yolo` or `--trust-workspace`; the prompt explicitly tells Muse to read `AGENTS.md` because an untrusted workspace does not load it automatically.
+The `muse_model` input defaults to `muse-spark-1.3`. Muse supports only Linux x64 and arm64 here. The action downloads Muse `1.5.5-R11585.1` from Meta and verifies its pinned SHA-256 before execution. It removes workspace symlinks, disables write, shell, and web tools, and never enables `--yolo` or `--trust-workspace`. The prompt tells Muse to read `AGENTS.md` because an untrusted workspace does not load it automatically.
 
-**Muse is not confined to the workspace.** A Linux probe of this pinned version found that `read_file` and `search` returned an absolute file outside the workspace. `/proc/self/environ` was denied by the approval policy in that probe, but that is not a general file-read boundary. Run Muse only in an isolated, ephemeral job with no readable files that contain secrets. Stripping process-environment keys and using a fresh `HOME` does not protect other files on the runner.
+Muse runs only inside a pinned `debian:trixie-slim` container (`docker run --rm -i` with `--cap-drop ALL`, `--security-opt no-new-privileges:true`, and `--user 1000:1000`). Only five read-only mounts are attached: the pinned Muse binary, the workspace at `/workspace`, an empty directory shadowing `/workspace/.git` so checkout credentials and git history are unreadable, the prompt and schema directory, and the host CA bundle. The container environment carries no secrets: the Meta API key goes only on stdin to `--api-key-stdin`, and GitHub tokens stay on the host where `gh` posts the review. There is no unconfined fallback; if Docker cannot start the container, the Muse step fails.
 
-`muse_timeout_minutes` defaults to 15 and kills one Muse process at that limit, independently of `wait_minutes` and the job timeout. `max_turns` sets Muse's `--max-model-steps`; empty omits that limit. Raise the job timeout for the Muse process, download, and subsequent primary or backup polling.
+The container keeps default network egress so Muse can reach the Meta API. Confinement stops local host file and process reads, but it does not stop Muse from sending workspace content it read to Meta.
+
+`muse_timeout_minutes` defaults to 15 and stops the Muse run and removes its container at that limit, independently of `wait_minutes` and the job timeout. `max_turns` sets Muse's `--max-model-steps`; empty omits that limit. Raise the job timeout for the Muse process, download, and subsequent primary or backup polling.
 
 Muse posts as `github-actions[bot]` with `[ai-review-muse]` inline markers and `[ai-review-muse-summary]` on its summary. Attribution, head binding, invalid findings, and unresolved-thread rules are the same as for OpenCode.
 
@@ -187,7 +189,7 @@ Muse posts as `github-actions[bot]` with `[ai-review-muse]` inline markers and `
 | `opencode_api_key`        | Empty                       | OpenCode API key. Required when OpenCode is enabled or needed as backup                                    |
 | `opencode_model`          | `opencode-go/kimi-k3.1-pro` | OpenCode model                                                                                             |
 | `meta_api_key`            | Empty                       | Meta API key. Required when Muse is enabled or needed as backup                                            |
-| `muse_model`              | `muse-spark-1.1`            | Muse model                                                                                                 |
+| `muse_model`              | `muse-spark-1.3`            | Muse model                                                                                                 |
 | `muse_timeout_minutes`    | `15`                        | Maximum minutes for one Muse process, separate from polling and the job timeout                            |
 | `wait_minutes`            | `15`                        | Minutes to wait for each primary or backup result                                                          |
 | `fail_on_timeout`         | `true`                      | Set to `false` to pass a timeout alone with a warning. Findings and errors still fail                      |

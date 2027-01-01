@@ -93,9 +93,11 @@ test('main preserves a structured Muse quota failure in the step output', () => 
       payload_type: 'task.lifecycle.status',
       payload: { event: { details: { facets: [{ error_kind: 'tier_limit' }] } } },
     });
-    const binary = `#!/usr/bin/env node\nconsole.log(${JSON.stringify(event)});process.exit(1);\n`;
+    const binary = '#!/usr/bin/env node\n';
     const curl = `#!/usr/bin/env node\nrequire('node:fs').writeFileSync(process.argv[process.argv.indexOf('--output') + 1], ${JSON.stringify(binary)});\n`;
+    const docker = `#!/usr/bin/env node\nif (process.argv[2] === 'run') { console.log(${JSON.stringify(event)}); process.exit(1); }\n`;
     writeFileSync(join(dir, 'bin', 'curl'), curl, { mode: 0o755 });
+    writeFileSync(join(dir, 'bin', 'docker'), docker, { mode: 0o755 });
     process.env.PATH = `${join(dir, 'bin')}:${oldPath}`;
     assert.throws(
       () =>
