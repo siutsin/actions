@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -210,6 +210,22 @@ test(
     assert.deepEqual(JSON.parse(apiCall(calls, '/pulls/7/reviews').options.input).comments, [
       { path: 'a.js', line: 2, body: '[ai-review-muse] Bug' },
     ]);
+  }),
+);
+
+test(
+  'muse makes prompt and git-shadow mounts readable by container uid 1000',
+  inTemp((temp) => {
+    const { calls, exec } = fakeExec();
+    runReview({ env: env(temp), platform: 'linux', arch: 'x64', exec, target, cwd: temp });
+    const volumes = flagValues(dockerRun(calls).args, '--volume');
+    const source = (dest) => volumes.find((volume) => volume.endsWith(`:${dest}:ro`)).split(':')[0];
+    const promptDir = source('/prompt');
+    const gitShadow = source('/workspace/.git');
+    assert.equal(statSync(promptDir).mode & 0o777, 0o755);
+    assert.equal(statSync(gitShadow).mode & 0o777, 0o755);
+    assert.equal(statSync(join(promptDir, 'prompt.txt')).mode & 0o777, 0o644);
+    assert.equal(statSync(join(promptDir, 'schema.json')).mode & 0o777, 0o644);
   }),
 );
 

@@ -100,12 +100,19 @@ export function runReview({ env, platform, arch, exec, target, cwd = process.cwd
   const bin = installMuse({ env, platform, arch, exec, target });
   const diff = exec('gh', ['pr', 'diff', env.PR_NUMBER]);
   removeSymlinks(cwd);
+  // Container runs as 1000:1000 while host temp dirs default to 0700 under runner UID.
   const promptDir = mkdtempSync(join(env.RUNNER_TEMP || tmpdir(), 'muse-prompt-'));
-  writeFileSync(join(promptDir, 'prompt.txt'), buildPrompt(diff, env.INSTRUCTIONS));
-  writeFileSync(join(promptDir, 'schema.json'), MUSE_OUTPUT_SCHEMA);
+  const promptPath = join(promptDir, 'prompt.txt');
+  const schemaPath = join(promptDir, 'schema.json');
+  writeFileSync(promptPath, buildPrompt(diff, env.INSTRUCTIONS));
+  writeFileSync(schemaPath, MUSE_OUTPUT_SCHEMA);
+  chmodSync(promptDir, 0o755);
+  chmodSync(promptPath, 0o644);
+  chmodSync(schemaPath, 0o644);
   // Shadow .git with an empty dir: no checkout credential config or history
   // is readable inside, and the workspace mount stays read-only.
   const gitShadow = mkdtempSync(join(env.RUNNER_TEMP || tmpdir(), 'muse-git-'));
+  chmodSync(gitShadow, 0o755);
   const name = `ai-review-muse-${randomUUID()}`;
   const museArgs = [
     'exec',
