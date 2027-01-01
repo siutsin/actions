@@ -1,9 +1,18 @@
+import { randomUUID } from 'node:crypto';
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildPrompt, parseReview, postReview, removeSymlinks, verifyChecksum } from './opencode.js';
 
 export const MUSE_VERSION = '1.5.5-R11585.1';
+
+// Muse reads absolute paths outside its workspace, so it runs only inside
+// this pinned container. The slim image ships no CA bundle, so the runner
+// bundle is mounted read-only at the standard path.
+export const MUSE_IMAGE =
+  'docker.io/library/debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979';
+const CA_CERTS = '/etc/ssl/certs/ca-certificates.crt';
+const CONTAINER_HOME = '/tmp/ai-review-muse-home';
 export const MUSE_OUTPUT_SCHEMA = JSON.stringify({
   type: 'object',
   properties: {
@@ -91,13 +100,14 @@ export function runReview({ env, platform, arch, exec, target, cwd = process.cwd
   const bin = installMuse({ env, platform, arch, exec, target });
   const diff = exec('gh', ['pr', 'diff', env.PR_NUMBER]);
   removeSymlinks(cwd);
-  const home = mkdtempSync(join(env.RUNNER_TEMP || tmpdir(), 'muse-home-'));
-  const promptFile = join(home, 'prompt.txt');
-  const schemaFile = join(home, 'schema.json');
-  writeFileSync(promptFile, buildPrompt(diff, env.INSTRUCTIONS));
-  writeFileSync(schemaFile, MUSE_OUTPUT_SCHEMA);
-  const childEnv = Object.fromEntries(Object.entries(env).filter(([name]) => !/(^|_)(TOKEN|KEY)$/.test(name)));
-  const args = [
+  const promptDir = mkdtempSync(join(env.RUNNER_TEMP || tmpdir(), 'muse-prompt-'));
+  writeFileSync(join(promptDir, 'prompt.txt'), buildPrompt(diff, env.INSTRUCTIONS));
+  writeFileSync(join(promptDir, 'schema.json'), MUSE_OUTPUT_SCHEMA);
+  // Shadow .git with an empty dir: no checkout credential config or history
+  // is readable inside, and the workspace mount stays read-only.
+  const gitShadow = mkdtempSync(join(env.RUNNER_TEMP || tmpdir(), 'muse-git-'));
+  const name = `ai-review-muse-${randomUUID()}`;
+  const museArgs = [
     'exec',
     '--json',
     '--disable-write',
@@ -113,18 +123,65 @@ export function runReview({ env, platform, arch, exec, target, cwd = process.cwd
     'off',
     '--api-key-stdin',
     '--prompt-file',
-    promptFile,
+    '/prompt/prompt.txt',
     '--output-schema',
-    schemaFile,
+    '/prompt/schema.json',
     '--model',
-    env.MUSE_MODEL || 'muse-spark-1.1',
+    // muse-spark-1.1 exists in the Model API but is not available in Muse
+    // Code; 1.3 is the current Spark id Muse Code serves.
+    env.MUSE_MODEL || 'muse-spark-1.3',
   ];
-  if (env.MAX_TURNS) args.push('--max-model-steps', env.MAX_TURNS);
-  const output = exec(bin, args, {
-    cwd,
-    env: { ...childEnv, HOME: home, TBH_CREDENTIAL_BACKEND: 'file' },
-    input: `${env.META_API_KEY}\n`,
-    timeout: timeoutMinutes * 60_000,
-  });
+  if (env.MAX_TURNS) museArgs.push('--max-model-steps', env.MAX_TURNS);
+  // Only the binary, the read-only workspace, the prompt/schema dir, the
+  // empty .git shadow and the CA bundle are mounted. Posting with gh stays
+  // on the host. There is no unconfined fallback: if docker cannot start
+  // the container, this step fails.
+  const args = [
+    'run',
+    '--rm',
+    '-i',
+    '--name',
+    name,
+    '--cap-drop',
+    'ALL',
+    '--security-opt',
+    'no-new-privileges:true',
+    '--user',
+    '1000:1000',
+    '--workdir',
+    '/workspace',
+    '--env',
+    `HOME=${CONTAINER_HOME}`,
+    '--env',
+    'TBH_CREDENTIAL_BACKEND=file',
+    '--env',
+    `SSL_CERT_FILE=${CA_CERTS}`,
+    '--volume',
+    `${bin}:/usr/local/bin/muse:ro`,
+    '--volume',
+    `${cwd}:/workspace:ro`,
+    '--volume',
+    `${gitShadow}:/workspace/.git:ro`,
+    '--volume',
+    `${promptDir}:/prompt:ro`,
+    '--volume',
+    `${CA_CERTS}:${CA_CERTS}:ro`,
+    MUSE_IMAGE,
+    '/usr/local/bin/muse',
+    ...museArgs,
+  ];
+  let output;
+  try {
+    output = exec('docker', args, { input: `${env.META_API_KEY}\n`, timeout: timeoutMinutes * 60_000 });
+  } catch (error) {
+    // Killing the docker client on timeout does not stop its container, so
+    // force-remove it to make the timeout really end the run.
+    try {
+      exec('docker', ['rm', '-f', name]);
+    } catch {
+      // The container is already gone.
+    }
+    throw error;
+  }
   postReview({ env, exec, review: parseReview(output), provider: 'muse' });
 }

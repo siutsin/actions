@@ -3,7 +3,15 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { installMuse, isQuotaFailure, MUSE_OUTPUT_SCHEMA, MUSE_VERSION, releaseTarget, runReview } from './muse.js';
+import {
+  installMuse,
+  isQuotaFailure,
+  MUSE_IMAGE,
+  MUSE_OUTPUT_SCHEMA,
+  MUSE_VERSION,
+  releaseTarget,
+  runReview,
+} from './muse.js';
 import { sha256Hex } from './opencode.js';
 
 const inTemp = (fn) => () => {
@@ -18,12 +26,20 @@ const target = { asset: 'muse-x86-linux', sha256: sha256Hex('fake-binary') };
 const review = { summary: 'One bug', findings: [{ path: 'a.js', line: 2, body: 'Bug' }] };
 const output = `${JSON.stringify({ payload_type: 'run.terminal.completed', payload: { text: JSON.stringify(review) } })}\n`;
 
-function fakeExec({ bytes = 'fake-binary', text = output } = {}) {
+function fakeExec({ bytes = 'fake-binary', text = output, failRun = false, failRm = false } = {}) {
   const calls = [];
   const exec = (file, args, options = {}) => {
     calls.push({ file, args, options });
     if (file === 'curl') {
       writeFileSync(args[args.indexOf('--output') + 1], bytes);
+      return '';
+    }
+    if (file === 'docker' && args[0] === 'run') {
+      if (failRun) throw Object.assign(new Error('docker run timed out'), { stdout: 'partial\n' });
+      return text;
+    }
+    if (file === 'docker' && args[0] === 'rm') {
+      if (failRm) throw new Error('docker rm failed');
       return '';
     }
     if (file === 'gh' && args[0] === 'pr') return 'the diff';
@@ -32,6 +48,9 @@ function fakeExec({ bytes = 'fake-binary', text = output } = {}) {
   };
   return { calls, exec };
 }
+const dockerRun = (calls) => calls.find((call) => call.file === 'docker' && call.args[0] === 'run');
+const museArgs = (run) => run.args.slice(run.args.indexOf('/usr/local/bin/muse') + 1);
+const flagValues = (args, flag) => args.filter((_, index) => args[index - 1] === flag);
 
 const env = (temp, fields = {}) => ({
   META_API_KEY: 'dummy-key',
@@ -111,7 +130,7 @@ test('muse quota matches tier limits and terminal 402 billing errors only', () =
 });
 
 test(
-  'muse runs read-only with a fresh HOME and the key only on stdin',
+  'muse runs confined in a pinned container with the key only on stdin',
   inTemp((temp) => {
     const work = join(temp, 'work');
     mkdirSync(work);
@@ -122,7 +141,6 @@ test(
         GH_TOKEN: 'gh-secret',
         GITHUB_TOKEN: 'github-secret',
         CLAUDE_CODE_OAUTH_TOKEN: 'claude-secret',
-        HOME: '/old-home',
         MAX_TURNS: '12',
         MUSE_TIMEOUT_MINUTES: '1',
       }),
@@ -132,20 +150,59 @@ test(
       target,
       cwd: work,
     });
-    const run = calls.find((call) => call.args[0] === 'exec');
+    const run = dockerRun(calls);
+    const inner = museArgs(run);
     assert.equal(existsSync(join(work, 'escape')), false);
+    // No unconfined path: the binary never runs directly on the host.
+    assert.equal(
+      calls.find((call) => call.args[0] === 'exec'),
+      undefined,
+    );
+    assert.match(MUSE_IMAGE, /^docker\.io\/library\/debian:trixie-slim@sha256:[0-9a-f]{64}$/);
+    assert.equal(run.args.includes(MUSE_IMAGE), true);
+    assert.equal(run.args.includes('--rm'), true);
+    assert.equal(run.args.includes('-i'), true);
+    assert.equal(run.args[run.args.indexOf('--cap-drop') + 1], 'ALL');
+    assert.equal(run.args[run.args.indexOf('--security-opt') + 1], 'no-new-privileges:true');
+    assert.equal(run.args[run.args.indexOf('--user') + 1], '1000:1000');
+    assert.equal(run.args[run.args.indexOf('--workdir') + 1], '/workspace');
+    assert.match(run.args[run.args.indexOf('--name') + 1], /^ai-review-muse-/);
+    const volumes = flagValues(run.args, '--volume');
+    assert.equal(
+      volumes.some((volume) => volume.endsWith('/muse-x86-linux:/usr/local/bin/muse:ro')),
+      true,
+    );
+    assert.equal(volumes.includes(`${work}:/workspace:ro`), true);
+    assert.equal(
+      volumes.some((volume) => volume.endsWith(':/workspace/.git:ro')),
+      true,
+    );
+    assert.equal(
+      volumes.some((volume) => volume.endsWith(':/prompt:ro')),
+      true,
+    );
+    assert.equal(volumes.includes('/etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro'), true);
+    assert.equal(
+      volumes.some((volume) => volume.includes('docker.sock')),
+      false,
+    );
+    assert.deepEqual(flagValues(run.args, '--env').sort(), [
+      'HOME=/tmp/ai-review-muse-home',
+      'SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt',
+      'TBH_CREDENTIAL_BACKEND=file',
+    ]);
+    assert.equal(run.options.env, undefined);
     for (const flag of ['--disable-write', '--disable-shell', '--disable-web-tools', '--api-key-stdin']) {
-      assert.equal(run.args.includes(flag), true);
+      assert.equal(inner.includes(flag), true);
     }
     assert.equal(run.args.includes('--yolo'), false);
     assert.equal(run.args.includes('--trust-workspace'), false);
-    assert.equal(run.args[run.args.indexOf('--max-model-steps') + 1], '12');
+    assert.equal(inner[inner.indexOf('--max-model-steps') + 1], '12');
+    assert.equal(inner[inner.indexOf('--prompt-file') + 1], '/prompt/prompt.txt');
+    assert.equal(inner[inner.indexOf('--output-schema') + 1], '/prompt/schema.json');
+    assert.equal(inner[inner.indexOf('--model') + 1], 'muse-spark-1.3');
     assert.equal(run.options.input, 'dummy-key\n');
     assert.equal(run.options.timeout, 60_000);
-    assert.notEqual(run.options.env.HOME, '/old-home');
-    for (const key of ['META_API_KEY', 'GH_TOKEN', 'GITHUB_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN']) {
-      assert.equal(run.options.env[key], undefined);
-    }
     assert.equal(
       JSON.parse(apiCall(calls, '/issues/7/comments').options.input).body,
       '[ai-review-muse-summary] One bug',
@@ -169,32 +226,49 @@ test(
       target,
       cwd: temp,
     });
-    const run = calls.find((call) => call.args[0] === 'exec');
-    assert.equal(run.args[run.args.indexOf('--model') + 1], 'other-model');
-    assert.equal(run.args.includes('--max-model-steps'), false);
-    assert.equal(run.options.timeout, 900_000);
+    const inner = museArgs(dockerRun(calls));
+    assert.equal(inner[inner.indexOf('--model') + 1], 'other-model');
+    assert.equal(inner.includes('--max-model-steps'), false);
+    assert.equal(dockerRun(calls).options.timeout, 900_000);
     assert.equal(JSON.parse(MUSE_OUTPUT_SCHEMA).additionalProperties, false);
     assert.equal(apiCall(calls, '/pulls/'), undefined);
   }),
 );
 
 test(
-  'muse creates its home in the system temp dir without RUNNER_TEMP',
+  'muse creates prompt and git-shadow dirs in the system temp dir without RUNNER_TEMP',
   inTemp((temp) => {
     const clean = `${JSON.stringify({ payload_type: 'run.terminal.completed', payload: { text: '{"findings":[]}' } })}\n`;
     const { calls, exec } = fakeExec({ text: clean });
     const fields = env(temp);
     delete fields.RUNNER_TEMP;
-    let run;
+    let dirs = [];
     try {
       runReview({ env: fields, platform: 'linux', arch: 'x64', exec, target, cwd: temp });
-      run = calls.find((call) => call.args[0] === 'exec');
-      assert.ok(run.options.env.HOME.startsWith(join(tmpdir(), 'muse-home-')));
+      const volumes = flagValues(dockerRun(calls).args, '--volume');
+      const source = (dest) => volumes.find((volume) => volume.endsWith(`:${dest}:ro`)).split(':')[0];
+      assert.ok(source('/prompt').startsWith(join(tmpdir(), 'muse-prompt-')));
+      assert.ok(source('/workspace/.git').startsWith(join(tmpdir(), 'muse-git-')));
+      dirs = [source('/prompt'), source('/workspace/.git'), join(source('/usr/local/bin/muse'), '..')];
     } finally {
-      if (run) {
-        rmSync(join(run.file, '..'), { recursive: true, force: true });
-        rmSync(run.options.env.HOME, { recursive: true, force: true });
-      }
+      for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+    }
+  }),
+);
+
+test(
+  'muse force-removes its container when the run fails, and still reports the failure',
+  inTemp((temp) => {
+    for (const failRm of [false, true]) {
+      const { calls, exec } = fakeExec({ failRun: true, failRm });
+      assert.throws(
+        () => runReview({ env: env(temp), platform: 'linux', arch: 'x64', exec, target, cwd: temp }),
+        /docker run timed out/,
+      );
+      const run = dockerRun(calls);
+      const rm = calls.find((call) => call.file === 'docker' && call.args[0] === 'rm');
+      assert.deepEqual(rm.args, ['rm', '-f', run.args[run.args.indexOf('--name') + 1]]);
+      assert.equal(apiCall(calls, '/issues/'), undefined);
     }
   }),
 );

@@ -675,6 +675,7 @@ test('a clean new backup replaces a codex quota result', () => {
     env: {
       FALLBACK_PROVIDER: 'opencode',
       OPENCODE_API_KEY: 'tok',
+      OPENCODE_FALLBACK_STEP_OUTCOME: 'success',
       PRIMARY_RESULTS: primaryResults(['codex', 'quota']),
     },
     comments: [[[opencodeSummary]]],
@@ -688,6 +689,7 @@ test('a backup with findings keeps its verdict', () => {
     env: {
       FALLBACK_PROVIDER: 'opencode',
       OPENCODE_API_KEY: 'tok',
+      OPENCODE_FALLBACK_STEP_OUTCOME: 'success',
       PRIMARY_RESULTS: primaryResults(['codex', 'quota']),
     },
     comments: [[[opencodeSummary]]],
@@ -760,11 +762,39 @@ test('a backup timeout follows fail_on_timeout and names both providers', () => 
       FAIL_ON_TIMEOUT: 'false',
       FALLBACK_PROVIDER: 'opencode',
       OPENCODE_API_KEY: 'tok',
+      OPENCODE_FALLBACK_STEP_OUTCOME: 'success',
       PRIMARY_RESULTS: primaryResults(['codex', 'quota']),
     },
   });
   assert.equal(got.status, 0);
   assert.match(got.stdout, /::warning::codex quota exhausted; fallback opencode: OpenCode review did not finish/);
+});
+
+test('a backup that did not run is an error even when timeouts pass', () => {
+  // Outcome skipped or empty means the backup step never ran, for example
+  // because the wait step failed. It must not become a passing timeout.
+  const cases = [
+    ['opencode', { OPENCODE_API_KEY: 'tok', OPENCODE_FALLBACK_STEP_OUTCOME: 'skipped' }],
+    ['opencode', { OPENCODE_API_KEY: 'tok', OPENCODE_FALLBACK_STEP_OUTCOME: '' }],
+    ['muse', { META_API_KEY: 'tok', MUSE_FALLBACK_STEP_OUTCOME: 'skipped' }],
+    ['claude', { CLAUDE_CODE_OAUTH_TOKEN: 'tok', CLAUDE_FALLBACK_STEP_OUTCOME: 'skipped' }],
+  ];
+  for (const [provider, fields] of cases) {
+    const got = check({
+      env: {
+        FAIL_ON_TIMEOUT: 'false',
+        FALLBACK_PROVIDER: provider,
+        PRIMARY_RESULTS: primaryResults(['codex', 'quota']),
+        ...fields,
+      },
+    });
+    assert.equal(got.status, 1, provider);
+    assert.match(
+      got.stdout,
+      new RegExp(`codex quota exhausted; fallback ${provider} failed: ${provider} fallback did not run`),
+    );
+    assert.doesNotMatch(got.stdout, /::warning::/);
+  }
 });
 
 test('ordinary errors, findings and timeouts never fall back', () => {
@@ -802,6 +832,7 @@ test('claude quota requires a failed step and a readable rejected event', () => 
       CLAUDE_STEP_OUTCOME: 'failure',
       FALLBACK_PROVIDER: 'opencode',
       OPENCODE_API_KEY: 'tok',
+      OPENCODE_FALLBACK_STEP_OUTCOME: 'success',
     },
     execution: { CLAUDE_EXECUTION_FILE: execution },
     comments: [[[opencodeSummary]]],
@@ -829,6 +860,7 @@ test('opencode and muse quota signals can use a clean backup', () => {
       AI_REVIEW_PROVIDERS: 'opencode',
       FALLBACK_PROVIDER: 'muse',
       META_API_KEY: 'tok',
+      MUSE_FALLBACK_STEP_OUTCOME: 'success',
       OPENCODE_API_KEY: 'tok',
       OPENCODE_STEP_OUTCOME: 'failure',
       OPENCODE_QUOTA: 'true',
@@ -844,6 +876,7 @@ test('opencode and muse quota signals can use a clean backup', () => {
       MUSE_STEP_OUTCOME: 'failure',
       MUSE_QUOTA: 'true',
       OPENCODE_API_KEY: 'tok',
+      OPENCODE_FALLBACK_STEP_OUTCOME: 'success',
     },
     comments: [[[opencodeSummary]]],
   });
@@ -892,6 +925,7 @@ test('multiple quota primaries share one backup result', () => {
     env: {
       FALLBACK_PROVIDER: 'opencode',
       OPENCODE_API_KEY: 'tok',
+      OPENCODE_FALLBACK_STEP_OUTCOME: 'success',
       PRIMARY_RESULTS: primaryResults(['codex', 'quota'], ['claude', 'quota']),
     },
     comments: [[[opencodeSummary]]],

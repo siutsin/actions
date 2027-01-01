@@ -132,6 +132,16 @@ function initialResult(name, ctx, fallbackRun = false) {
   const error = tokenError(name);
   if (error) return makeResult(name, 'error', [], error);
   const prefix = stepPrefix(name, fallbackRun);
+  // A backup step that never ran (skipped or absent, for example after a
+  // failed wait step) must be an error. Left pending it would time out and
+  // pass when fail_on_timeout is false. Codex has no step: polling is its run.
+  if (
+    fallbackRun &&
+    name !== 'codex' &&
+    env[`${prefix}_STEP_OUTCOME`] !== 'success' &&
+    env[`${prefix}_STEP_OUTCOME`] !== 'failure'
+  )
+    return makeResult(name, 'error', [], `${name} fallback did not run.`);
   if (env[`${prefix}_STEP_OUTCOME`] === 'failure') {
     if ((fallback || fallbackRun) && stepQuota(name, fallbackRun))
       return makeResult(name, 'quota', [], `${name} quota exhausted`);

@@ -22,7 +22,7 @@ inputs:
     default: ""
   muse_model:
     description: Muse model.
-    default: muse-spark-1.1
+    default: muse-spark-1.3
   muse_timeout_minutes:
     description: Maximum minutes for one Muse process, independently of the job and polling timeouts.
     default: "15"
@@ -131,9 +131,12 @@ runs:
         PR_NUMBER: ${{ github.event.pull_request.number }}
       run: node "$GITHUB_ACTION_PATH/run-opencode.js"
 
+    # Only with a fallback: without one the check phase polls itself, as
+    # before. No continue-on-error: a failed wait fails the job at once
+    # instead of leaving backups skipped and the check to pass on a timeout.
     - name: Wait for primary reviews
       id: wait
-      continue-on-error: true
+      if: ${{ inputs.fallback_provider != '' }}
       shell: bash
       env:
         AI_REVIEW_PROVIDERS: ${{ inputs.providers }}
