@@ -179,7 +179,11 @@ export function runReview({ env, platform, arch, exec, target, cwd = process.cwd
   ];
   let output;
   try {
-    output = exec('docker', args, { input: `${env.META_API_KEY}\n`, timeout: timeoutMinutes * 60_000 });
+    output = exec('docker', args, {
+      input: `${env.META_API_KEY}\n`,
+      timeout: timeoutMinutes * 60_000,
+      killSignal: 'SIGKILL',
+    });
   } catch (error) {
     // Killing the docker client on timeout does not stop its container, so
     // force-remove it to make the timeout really end the run.

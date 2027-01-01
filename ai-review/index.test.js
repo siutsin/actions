@@ -631,6 +631,15 @@ test('wait emits primary results and enables a backup only after quota', () => {
   assert.equal(quota.status, 0);
   assert.match(quota.output, /primary-results=.*"state":"quota"/);
   assert.match(quota.output, /opencode-fallback-should-run=true/);
+  const quotaWithThread = wait({
+    env: { FALLBACK_PROVIDER: 'opencode', OPENCODE_API_KEY: 'tok', WAIT_MINUTES: '0' },
+    comments: [[codexQuotaComments()]],
+    threads: [pageWith([codexThread])],
+  });
+  assert.equal(quotaWithThread.status, 0);
+  assert.match(quotaWithThread.output, /primary-results=.*"state":"timeout"/);
+  assert.doesNotMatch(quotaWithThread.output, /"state":"quota"/);
+  assert.doesNotMatch(quotaWithThread.output, /fallback-should-run/);
   const clean = wait({
     env: { FALLBACK_PROVIDER: 'opencode', OPENCODE_API_KEY: 'tok' },
     comments: [[[verdictComment()]]],

@@ -203,6 +203,7 @@ test(
     assert.equal(inner[inner.indexOf('--model') + 1], 'muse-spark-1.3');
     assert.equal(run.options.input, 'dummy-key\n');
     assert.equal(run.options.timeout, 60_000);
+    assert.equal(run.options.killSignal, 'SIGKILL');
     assert.equal(
       JSON.parse(apiCall(calls, '/issues/7/comments').options.input).body,
       '[ai-review-muse-summary] One bug',
@@ -246,6 +247,7 @@ test(
     assert.equal(inner[inner.indexOf('--model') + 1], 'other-model');
     assert.equal(inner.includes('--max-model-steps'), false);
     assert.equal(dockerRun(calls).options.timeout, 900_000);
+    assert.equal(dockerRun(calls).options.killSignal, 'SIGKILL');
     assert.equal(JSON.parse(MUSE_OUTPUT_SCHEMA).additionalProperties, false);
     assert.equal(apiCall(calls, '/pulls/'), undefined);
   }),

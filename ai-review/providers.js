@@ -51,7 +51,9 @@ const codex = {
     if (pr.draft && !reviewDrafts) return 'the PR is a draft';
     return null;
   },
-  quota: ({ comments }, { headSha }) => quotaFailure(comments, CODEX_BOT_LOGIN, headSha),
+  quota: ({ comments, threads }, { headSha }) =>
+    quotaFailure(comments, CODEX_BOT_LOGIN, headSha) &&
+    !boundThreads(threads, CODEX_BOT_LOGIN, headSha).some((thread) => !thread.isResolved),
   round({ comments, threads }, { headSha }) {
     const verdict = verdictFor(comments, CODEX_BOT_LOGIN, headSha);
     const bound = boundThreads(threads, CODEX_BOT_LOGIN, headSha);

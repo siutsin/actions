@@ -190,6 +190,27 @@ test('codex round reports pending, clean and findings', () => {
   );
 });
 
+test('codex quota ignores a limit signal while an unresolved head thread exists', () => {
+  const ctx = { headSha };
+  const failed = {
+    user: { type: 'Bot', login: 'chatgpt-codex-connector[bot]' },
+    body: `<!-- codex-review-state:v1 ${JSON.stringify({ code_review: { commit_sha: headSha, status: 'failed', has_unresolved_findings: true } })} -->`,
+    createdAt: '2026-01-01T00:05:00.000Z',
+    updatedAt: '2026-01-01T00:05:02.000Z',
+  };
+  const limit = {
+    user: { type: 'Bot', login: 'chatgpt-codex-connector[bot]' },
+    body: 'You have reached your Codex usage limits for code reviews.',
+    createdAt: '2026-01-01T00:05:04.000Z',
+  };
+  const resolvedThread = structuredClone(codexThread);
+  resolvedThread.isResolved = true;
+  assert.equal(PROVIDERS.codex.quota({ comments: [failed], threads: [] }, ctx), false);
+  assert.equal(PROVIDERS.codex.quota({ comments: [failed, limit], threads: [] }, ctx), true);
+  assert.equal(PROVIDERS.codex.quota({ comments: [failed, limit], threads: [resolvedThread] }, ctx), true);
+  assert.equal(PROVIDERS.codex.quota({ comments: [failed, limit], threads: [codexThread] }, ctx), false);
+});
+
 const windowStart = '2026-01-01T00:00:00.000Z';
 const claudeThread = {
   isResolved: false,
