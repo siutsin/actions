@@ -100,6 +100,17 @@ export function isQuotaFailure(output) {
   return false;
 }
 
+// Blob SHA of the root AGENTS.md at ref, or null when the file is absent. Only
+// the missing-file 404 means absent, so an unknown ref or other error throws.
+function agentsBlob({ env, exec }, ref) {
+  try {
+    return JSON.parse(exec('gh', ['api', `repos/${env.GITHUB_REPOSITORY}/contents/AGENTS.md?ref=${ref}`])).sha;
+  } catch (error) {
+    if (String(error.stderr).includes('Not Found (HTTP 404)')) return null;
+    throw error;
+  }
+}
+
 // Opt-in APPROVE or REQUEST_CHANGES for HEAD_SHA. Errors propagate, so a failed
 // read or POST never looks like a clean review.
 function submitVerdict({ env, exec, review }) {
@@ -113,6 +124,11 @@ function submitVerdict({ env, exec, review }) {
   const pr = JSON.parse(exec('gh', ['api', path]));
   if (pr.head.sha !== env.HEAD_SHA || pr.draft) {
     console.log('::notice::Muse submitted no review verdict, because the PR head moved or the PR is a draft.');
+    return;
+  }
+  // The review prompt follows AGENTS.md, so a PR that edits it must not steer its own verdict.
+  if (agentsBlob({ env, exec }, pr.base.sha) !== agentsBlob({ env, exec }, env.HEAD_SHA)) {
+    console.log('::notice::Muse submitted no review verdict, because root AGENTS.md differs between base and head.');
     return;
   }
   exec('gh', ['api', `${path}/reviews`, '--method', 'POST', '--input', '-'], {

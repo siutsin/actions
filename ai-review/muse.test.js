@@ -35,6 +35,8 @@ function fakeExec({
   head = 'abc',
   draft = false,
   fail,
+  agents = { base: 'blob', abc: 'blob' },
+  agentsError,
 } = {}) {
   const calls = [];
   const exec = (file, args, options = {}) => {
@@ -54,6 +56,12 @@ function fakeExec({
     if (file === 'gh' && args[0] === 'pr') return 'the diff';
     if (file === 'gh') {
       const path = args[1];
+      if (path.includes('/contents/')) {
+        if (agentsError) throw Object.assign(new Error('gh contents failed'), { stderr: agentsError });
+        const sha = agents[path.split('?ref=')[1]];
+        if (!sha) throw Object.assign(new Error('gh contents'), { stderr: 'gh: Not Found (HTTP 404)\n' });
+        return JSON.stringify({ sha });
+      }
       const body = options.input ? JSON.parse(options.input) : {};
       const step =
         path === 'graphql'
@@ -66,7 +74,7 @@ function fakeExec({
                 : 'verdict'
               : 'head';
       if (step === fail) throw new Error(`gh ${step} failed`);
-      if (step === 'head') return JSON.stringify({ head: { sha: head }, draft });
+      if (step === 'head') return JSON.stringify({ head: { sha: head }, base: { sha: 'base' }, draft });
       if (step === 'threads') {
         const reviewThreads = { pageInfo: { hasNextPage: false }, nodes: threads };
         return JSON.stringify({ data: { repository: { pullRequest: { reviewThreads } } } });
@@ -398,6 +406,21 @@ const verdictCases = [
   { name: 'head moved, findings', fake: { text: dirty, head: 'new' } },
   { name: 'draft, clean', fake: { text: clean, draft: true } },
   { name: 'draft, findings', fake: { text: dirty, draft: true } },
+  { name: 'AGENTS.md differs, clean', fake: { text: clean, agents: { base: 'one', abc: 'two' } } },
+  { name: 'AGENTS.md differs, findings', fake: { text: dirty, agents: { base: 'one', abc: 'two' } } },
+  { name: 'AGENTS.md added at head', fake: { text: clean, agents: { abc: 'two' } } },
+  { name: 'AGENTS.md deleted at head', fake: { text: clean, agents: { base: 'one' } } },
+  { name: 'AGENTS.md absent at both', fake: { text: clean, agents: {} }, event: 'APPROVE' },
+  {
+    name: 'contents read fails',
+    fake: { text: clean, agentsError: 'gh: Server Error (HTTP 500)' },
+    error: /gh contents failed/,
+  },
+  {
+    name: 'contents ref unknown',
+    fake: { text: clean, agentsError: 'gh: No commit found for the ref abc (HTTP 404)' },
+    error: /gh contents failed/,
+  },
   {
     name: 'verdict POST fails',
     fake: { text: clean, fail: 'verdict' },
