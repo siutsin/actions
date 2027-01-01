@@ -35,7 +35,7 @@ function fakeExec({
   head = 'abc',
   draft = false,
   fail,
-  agents = { base: 'blob', abc: 'blob' },
+  agents = { mergeBase: 'blob', abc: 'blob' },
   agentsError,
 } = {}) {
   const calls = [];
@@ -62,6 +62,12 @@ function fakeExec({
         if (!sha) throw Object.assign(new Error('gh contents'), { stderr: 'gh: Not Found (HTTP 404)\n' });
         return JSON.stringify({ sha });
       }
+      const compare = path.includes('/compare/');
+      if (compare) {
+        if (fail === 'compare') throw new Error('gh compare failed');
+        assert.equal(path, 'repos/me/repo/compare/tip...abc');
+        return JSON.stringify({ merge_base_commit: { sha: 'mergeBase' } });
+      }
       const body = options.input ? JSON.parse(options.input) : {};
       const step =
         path === 'graphql'
@@ -74,7 +80,7 @@ function fakeExec({
                 : 'verdict'
               : 'head';
       if (step === fail) throw new Error(`gh ${step} failed`);
-      if (step === 'head') return JSON.stringify({ head: { sha: head }, base: { sha: 'base' }, draft });
+      if (step === 'head') return JSON.stringify({ head: { sha: head }, base: { sha: 'tip' }, draft });
       if (step === 'threads') {
         const reviewThreads = { pageInfo: { hasNextPage: false }, nodes: threads };
         return JSON.stringify({ data: { repository: { pullRequest: { reviewThreads } } } });
@@ -406,10 +412,16 @@ const verdictCases = [
   { name: 'head moved, findings', fake: { text: dirty, head: 'new' } },
   { name: 'draft, clean', fake: { text: clean, draft: true } },
   { name: 'draft, findings', fake: { text: dirty, draft: true } },
-  { name: 'AGENTS.md differs, clean', fake: { text: clean, agents: { base: 'one', abc: 'two' } } },
-  { name: 'AGENTS.md differs, findings', fake: { text: dirty, agents: { base: 'one', abc: 'two' } } },
+  { name: 'AGENTS.md differs, clean', fake: { text: clean, agents: { mergeBase: 'one', tip: 'two', abc: 'two' } } },
+  { name: 'AGENTS.md differs, findings', fake: { text: dirty, agents: { mergeBase: 'one', tip: 'two', abc: 'two' } } },
+  {
+    name: 'AGENTS.md changed on the base branch only',
+    fake: { text: clean, agents: { mergeBase: 'one', tip: 'two', abc: 'one' } },
+    event: 'APPROVE',
+  },
+  { name: 'compare fails', fake: { text: clean, fail: 'compare' }, error: /gh compare failed/ },
   { name: 'AGENTS.md added at head', fake: { text: clean, agents: { abc: 'two' } } },
-  { name: 'AGENTS.md deleted at head', fake: { text: clean, agents: { base: 'one' } } },
+  { name: 'AGENTS.md deleted at head', fake: { text: clean, agents: { mergeBase: 'one' } } },
   { name: 'AGENTS.md absent at both', fake: { text: clean, agents: {} }, event: 'APPROVE' },
   {
     name: 'contents read fails',

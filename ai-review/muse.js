@@ -127,8 +127,13 @@ function submitVerdict({ env, exec, review }) {
     return;
   }
   // The review prompt follows AGENTS.md, so a PR that edits it must not steer its own verdict.
-  if (agentsBlob({ env, exec }, pr.base.sha) !== agentsBlob({ env, exec }, env.HEAD_SHA)) {
-    console.log('::notice::Muse submitted no review verdict, because root AGENTS.md differs between base and head.');
+  // Compare with the merge base, so later base-branch edits do not count as changes by the PR.
+  const compare = `repos/${env.GITHUB_REPOSITORY}/compare/${pr.base.sha}...${env.HEAD_SHA}`;
+  const mergeBase = JSON.parse(exec('gh', ['api', compare])).merge_base_commit.sha;
+  if (agentsBlob({ env, exec }, mergeBase) !== agentsBlob({ env, exec }, env.HEAD_SHA)) {
+    console.log(
+      '::notice::Muse submitted no review verdict, because root AGENTS.md differs between the merge base and head.',
+    );
     return;
   }
   exec('gh', ['api', `${path}/reviews`, '--method', 'POST', '--input', '-'], {
