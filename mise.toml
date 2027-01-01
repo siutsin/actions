@@ -2,6 +2,6 @@
 node = "26.15.1"
 "aqua:aquasecurity/trivy" = "0.77.0"
 "aqua:biomejs/biome" = "2.6.12"
-"aqua:zizmorcore/zizmor" = "1.33.1"
+"aqua:zizmorcore/zizmor" = "1.34.0"
 "github:owenlamont/ryl" = "0.31.0"
 "github:rvben/rumdl" = "0.4.4"
