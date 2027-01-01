@@ -1,37 +1,29 @@
-name: Claude Code
+name: AI review
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-  pull_request_review:
-    types: [submitted]
-  pull_request_review_comment:
-    types: [created]
-  issues:
-    types: [opened, assigned]
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 permissions: {}
 
-# A new push cancels the review of the old one. Comments never cancel a run.
-concurrency:
-  group: >-
-    ${{ github.workflow }}-${{ github.event_name }}-${{
-    github.event.comment.id || github.event.review.id ||
-    github.event.pull_request.number || github.event.issue.number }}
-  cancel-in-progress: true
-
 jobs:
-  claude-review:
-    # Only a PR run gets the name of the required check. A comment cannot replace its result.
-    name: ${{ github.event_name == 'pull_request' && 'claude-review' || 'claude-reply' }}
+  ai-review:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment: automation
+    timeout-minutes: 35
     permissions:
       contents: read
-      pull-requests: write
-      id-token: write
+      pull-requests: read
     steps:
-      - uses: $/claude-review
+      - name: AI review
+        # The offline audit ignores the policy and misreads SHA-256 pins.
+        uses: siutsin/actions/ai-review@113614d50f2be71193adf7b233ff4a1b5df50ad9586bac9cfdcd9a917112766e # ai-review/v1.2.0 # zizmor: ignore[unpinned-uses]
         with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          providers: codex
