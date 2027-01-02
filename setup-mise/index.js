@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { downloadRelease } from '../lib/download-release.js';
 
 // renovate: jdx/mise
-const MISE_VERSION = '2026.12.20';
+const MISE_VERSION = '2026.12.22';
 
 const { env } = process;
 const version = env.INPUT_VERSION || MISE_VERSION;
